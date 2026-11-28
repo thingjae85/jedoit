@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'bunny_skin.dart';
+
+export 'bunny_skin.dart';
 import 'pixel_ui.dart';
 
 /// 지금 고른 스킨과 바꾸는 방법을 아래 화면에 알려 준다.
@@ -157,18 +160,21 @@ class _WavesPainter extends CustomPainter {
   bool shouldRepaint(_WavesPainter old) => old.color != color;
 }
 
-/// 바다 바탕: 옅은 거품과 바닥 해초. 화면 내용 뒤에 깐다.
+/// 스킨 바탕: 바다는 옅은 거품, 딸기우유는 연분홍에 하트 도트. 화면 내용 뒤에 깐다.
 class SeaBackdrop extends StatelessWidget {
   const SeaBackdrop({super.key, required this.child});
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (!JdColors.ocean) return child;
+    if (!JdColors.decorated) return child;
     return Stack(
       children: [
-        const Positioned.fill(
-            child: IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _BackdropPainter())))),
+        Positioned.fill(
+            child: IgnorePointer(
+                child: RepaintBoundary(
+                    child: CustomPaint(
+                        painter: JdColors.bunny ? const BunnyBackdropPainter() : const _BackdropPainter())))),
         child,
       ],
     );
@@ -209,7 +215,7 @@ class _BackdropPainter extends CustomPainter {
 // ---------- 출렁이는 물 ----------
 
 /// 계속 도는 물결 시계. 움직임을 끄면 한 장면에 멈춘다.
-mixin _WaveClock<T extends StatefulWidget> on State<T>, SingleTickerProviderStateMixin<T> {
+mixin WaveClock<T extends StatefulWidget> on State<T>, SingleTickerProviderStateMixin<T> {
   /// 한 바퀴(4초)를 몇 장면으로 나눌지. 초당 30장면이라 부드럽게 보이고, 같은 장면은 다시 그리지 않는다.
   static const _frames = 120;
 
@@ -275,7 +281,7 @@ class SeaTank extends StatefulWidget {
   State<SeaTank> createState() => _SeaTankState();
 }
 
-class _SeaTankState extends State<SeaTank> with SingleTickerProviderStateMixin, _WaveClock {
+class _SeaTankState extends State<SeaTank> with SingleTickerProviderStateMixin, WaveClock {
   @override
   Widget build(BuildContext context) {
     final v = widget.value.clamp(0.0, 1.0).toDouble();
@@ -443,7 +449,7 @@ class SeaTubeButton extends StatefulWidget {
   State<SeaTubeButton> createState() => _SeaTubeButtonState();
 }
 
-class _SeaTubeButtonState extends State<SeaTubeButton> with SingleTickerProviderStateMixin, _WaveClock {
+class _SeaTubeButtonState extends State<SeaTubeButton> with SingleTickerProviderStateMixin, WaveClock {
   bool _down = false;
 
   @override
@@ -621,7 +627,7 @@ class _TubePainter extends CustomPainter {
   bool shouldRepaint(_TubePainter old) => old.t != t;
 }
 
-/// 화면의 핵심 버튼. 바다 스킨이면 유리관, 아니면 채운 버튼.
+/// 화면의 핵심 버튼. 바다 스킨이면 유리관, 딸기우유 스킨이면 토끼가 내다보는 연분홍 버튼, 아니면 채운 버튼.
 class SkinPrimaryButton extends StatelessWidget {
   const SkinPrimaryButton({super.key, required this.onPressed, required this.label, this.icon, this.color});
 
@@ -635,6 +641,7 @@ class SkinPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (JdColors.ocean) return SeaTubeButton(onPressed: onPressed, label: label, icon: icon);
+    if (JdColors.bunny) return BunnyButton(onPressed: onPressed, label: label, icon: icon);
     final style = color == null ? null : FilledButton.styleFrom(backgroundColor: color);
     if (icon == null) return FilledButton(style: style, onPressed: onPressed, child: Text(label));
     return FilledButton.icon(style: style, onPressed: onPressed, icon: Icon(icon), label: Text(label));

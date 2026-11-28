@@ -411,7 +411,7 @@ class _RoomScreenState extends State<RoomScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
-        if (JdColors.ocean) ...[const SeaWaves(), const SizedBox(height: 12)],
+        if (JdColors.decorated) ...[const SkinWaves(), const SizedBox(height: 12)],
         Text(roomStatusTitle(status),
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
         const SizedBox(height: 4),
@@ -736,7 +736,7 @@ class _ProgressCard extends StatelessWidget {
                   style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: JdColors.ocean ? JdColors.woodText : JdColors.togetherText)),
+                      color: JdColors.decorated ? JdColors.woodText : JdColors.togetherText)),
               const Spacer(),
               Text('목표 $goal회', style: TextStyle(fontSize: 13, color: JdColors.subtle)),
             ],
@@ -746,6 +746,8 @@ class _ProgressCard extends StatelessWidget {
             children: [
               if (JdColors.ocean)
                 SeaTank(value: ratio, label: '${(ratio * 100).round()}%', size: const Size(124, 108))
+              else if (JdColors.bunny)
+                MilkBottle(value: ratio, label: '${(ratio * 100).round()}%', unit: 1.75)
               else
               SizedBox(
                 width: 112,

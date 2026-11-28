@@ -132,7 +132,7 @@ class _ReactionButtonState extends State<ReactionButton> with SingleTickerProvid
         shape: PixelBorder(
             step: 2, steps: 1, side: BorderSide(color: on ? JdColors.together : JdColors.seamDark, width: 1.5)),
         child: InkWell(
-          customBorder: const PixelBorder(step: 2, steps: 1),
+          customBorder: PixelBorder(step: 2, steps: 1),
           onTap: widget.onTap == null
               ? null
               : () {
@@ -200,7 +200,7 @@ class TodayCollage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           ClipPath(
-            clipper: const ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
+            clipper: ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
             child: GridView.count(
               crossAxisCount: cols,
               shrinkWrap: true,
@@ -258,7 +258,7 @@ class _CollageTile extends StatelessWidget {
           bottom: 8,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: const ShapeDecoration(color: Colors.black54, shape: JdShapes.tag),
+            decoration: ShapeDecoration(color: Colors.black54, shape: JdShapes.tag),
             child: Text(item.displayName,
                 style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
           ),
@@ -314,7 +314,7 @@ class _BeforeAfterPagerState extends State<BeforeAfterPager> {
                           top: 12,
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                            decoration: const ShapeDecoration(color: Colors.black54, shape: JdShapes.tag),
+                            decoration: ShapeDecoration(color: Colors.black54, shape: JdShapes.tag),
                             child: Text(label,
                                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                           ),

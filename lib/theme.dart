@@ -8,7 +8,10 @@ enum JdSkin {
   wood('나무', '기본 스킨'),
 
   /// 바다: 물빛 바탕, 상어와 물고기 그림, 물이 출렁이는 진행도와 버튼.
-  ocean('바다 상어', '물이 출렁이는 바다 스킨');
+  ocean('바다 상어', '물이 출렁이는 바다 스킨'),
+
+  /// 딸기우유: 연분홍 바탕, 리본 토끼, 딸기우유가 차오르는 진행도와 둥근 모서리.
+  bunny('딸기우유', '리본 토끼와 딸기우유 스킨');
 
   const JdSkin(this.label, this.description);
   final String label;
@@ -94,6 +97,12 @@ class JdPalette {
   final Color togetherChip;
   final Color togetherEmpty;
 
+  static JdPalette of(JdSkin skin) => switch (skin) {
+        JdSkin.wood => woodSkin,
+        JdSkin.ocean => oceanSkin,
+        JdSkin.bunny => bunnySkin,
+      };
+
   /// 기본 나무 스킨.
   static const woodSkin = JdPalette(
     ink: Color(0xFF26231F),
@@ -171,6 +180,45 @@ class JdPalette {
     togetherChip: Color(0xFFDCEDF9),
     togetherEmpty: Color(0xFFC6E0F2),
   );
+
+  /// 딸기우유 토끼 스킨. 글자색은 분홍 바탕과 4.5:1 이상 대비.
+  static const bunnySkin = JdPalette(
+    ink: Color(0xFF3D2630),
+    subtle: Color(0xFF6B4A57),
+    faint: Color(0xFF765562),
+    line: Color(0xFFF8DFE8),
+    paper: Color(0xFFFFF5F8),
+    paperDeep: Color(0xFFFDE6EE),
+    seam: Color(0xFFF7D3E0),
+    seamDark: Color(0xFFEBB0C5),
+    wood: Color(0xFFF08DB0),
+    woodLight: Color(0xFFFFD6E6),
+    woodText: Color(0xFFB0386A),
+    leaf: Color(0xFFE2649A),
+    leafDeep: Color(0xFFB0386A),
+    roomNavy: Color(0xFF22344A),
+    roomNavyDeep: Color(0xFF172534),
+    cream: Color(0xFFFFFBFC),
+    outline: Color(0xFF4A3440),
+    edge: Color(0xFFF5CFDD),
+    edgeStrong: Color(0xFFEBA6C1),
+    woodDeep: Color(0xFFF2AECA),
+    leafLip: Color(0xFFB0386A),
+    creamLip: Color(0xFFF6D6E2),
+    empty: Color(0xFFF1F2F4),
+    box: Color(0xFFCDD2D7),
+    panel: Color(0xFFFDE6EE),
+    solo: Color(0xFFD9558A),
+    soloText: Color(0xFFAA336A),
+    soloTint: Color(0xFFFFEAF2),
+    soloMid: Color(0xFFFBC9DC),
+    together: Color(0xFFDC4D63),
+    togetherText: Color(0xFFA9304A),
+    togetherFill: Color(0xFFF28A9B),
+    togetherTint: Color(0xFFFFF3F5),
+    togetherChip: Color(0xFFFFE1E6),
+    togetherEmpty: Color(0xFFF9CDD5),
+  );
 }
 
 /// 저두잇 색. 도트 방 그림에 맞춰 종이색 바탕에 나무색·남색을 쓴다.
@@ -183,11 +231,15 @@ abstract final class JdColors {
 
   static JdSkin get skin => _skin;
   static bool get ocean => _skin == JdSkin.ocean;
+  static bool get bunny => _skin == JdSkin.bunny;
+
+  /// 바탕 그림을 까는 스킨인지 (기본 스킨이 아닌지). 화면 바탕을 비워 그림이 보이게 한다.
+  static bool get decorated => _skin != JdSkin.wood;
 
   /// 색 묶음만 바꾼다. 화면을 다시 그리는 일은 [JdSkinScope]가 한다.
   static void use(JdSkin skin) {
     _skin = skin;
-    _p = switch (skin) { JdSkin.wood => JdPalette.woodSkin, JdSkin.ocean => JdPalette.oceanSkin };
+    _p = JdPalette.of(skin);
   }
 
   static Color get ink => _p.ink;
@@ -247,7 +299,9 @@ abstract final class JdColors {
   /// 친구 동그라미 배경. 닉네임마다 돌아가며 쓴다.
   static List<Color> get avatars => ocean
       ? const [Color(0xFFE1F2F7), Color(0xFFDCEDF9), Color(0xFFE4EAFB), Color(0xFFD9F0EE), Color(0xFFE8F4FA)]
-      : [soloTint, togetherChip, const Color(0xFFEEEAFE), const Color(0xFFE3EFFB), const Color(0xFFFFF4D6)];
+      : bunny
+          ? const [Color(0xFFFFE6EF), Color(0xFFFFE1E6), Color(0xFFF6E6FA), Color(0xFFFFEFE0), Color(0xFFFDEFF3)]
+          : [soloTint, togetherChip, const Color(0xFFEEEAFE), const Color(0xFFE3EFFB), const Color(0xFFFFF4D6)];
 }
 
 /// 모든 화면이 같은 모양을 쓰도록 정한 판·버튼 모양.
@@ -265,7 +319,7 @@ abstract final class JdShapes {
   static PixelBorder get soft => PixelBorder(step: 3, steps: 2, side: BorderSide(color: JdColors.seam, width: 1.5));
 
   /// 테두리 없는 작은 이름표·배지.
-  static const tag = PixelBorder(step: 2, steps: 1);
+  static PixelBorder get tag => PixelBorder(step: 2, steps: 1);
 }
 
 ThemeData buildTheme() {
@@ -336,16 +390,16 @@ ThemeData buildTheme() {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: JdColors.woodText,
-        shape: const PixelBorder(step: 2, steps: 1),
+        shape: PixelBorder(step: 2, steps: 1),
         textStyle: const TextStyle(fontFamily: kGameFont, fontSize: 14, fontWeight: FontWeight.w700),
       ),
     ),
-    iconButtonTheme: const IconButtonThemeData(
+    iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(shape: WidgetStatePropertyAll(PixelBorder(step: 2, steps: 2))),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        shape: const WidgetStatePropertyAll(PixelBorder(step: 2, steps: 2)),
+        shape: WidgetStatePropertyAll(PixelBorder(step: 2, steps: 2)),
         side: WidgetStatePropertyAll(BorderSide(color: JdColors.edgeStrong, width: 1.5)),
         backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? JdColors.woodLight : JdColors.cream),
@@ -371,7 +425,7 @@ ThemeData buildTheme() {
           (states) => states.contains(WidgetState.selected) ? JdColors.woodText : JdColors.seamDark),
     ),
     checkboxTheme: CheckboxThemeData(
-      shape: const PixelBorder(step: 2, steps: 1),
+      shape: PixelBorder(step: 2, steps: 1),
       side: BorderSide(color: JdColors.edgeStrong, width: 1.5),
       fillColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected) ? JdColors.leaf : Colors.transparent),
@@ -409,7 +463,7 @@ ThemeData buildTheme() {
       backgroundColor: JdColors.paper,
       surfaceTintColor: Colors.transparent,
       indicatorColor: JdColors.woodLight,
-      indicatorShape: const PixelBorder(step: 3, steps: 2),
+      indicatorShape: PixelBorder(step: 3, steps: 2),
       height: 64,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
             fontFamily: kGameFont,
@@ -421,7 +475,7 @@ ThemeData buildTheme() {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: JdColors.roomNavyDeep,
-      shape: const PixelBorder(step: 3, steps: 2),
+      shape: PixelBorder(step: 3, steps: 2),
       contentTextStyle: TextStyle(fontFamily: kAppFont, fontSize: 14, color: JdColors.cream),
       actionTextColor: JdColors.woodLight,
     ),

@@ -164,9 +164,9 @@ class _RecordsScreenState extends State<RecordsScreen> {
     final records = _records;
     final body = _showChallenges ? _challengeList() : _missionBody(records);
     return Scaffold(
-      backgroundColor: JdColors.ocean ? Colors.transparent : null,
+      backgroundColor: JdColors.decorated ? Colors.transparent : null,
       appBar: AppBar(
-        backgroundColor: JdColors.ocean ? Colors.transparent : null,
+        backgroundColor: JdColors.decorated ? Colors.transparent : null,
         title: const Text('내 기록'),
         actions: [
           if (!_showChallenges && records != null && records.isNotEmpty)
@@ -211,8 +211,8 @@ class _RecordsScreenState extends State<RecordsScreen> {
               ? Center(child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (JdColors.ocean)
-                      const SeaCrabReader()
+                    if (JdColors.decorated)
+                      const SkinReaderArt()
                     else
                       Icon(Icons.spa_outlined, size: 56, color: JdColors.solo),
                     const SizedBox(height: 16),
@@ -246,7 +246,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (JdColors.ocean) ...[const SeaEmptyArt(), const SizedBox(height: 16)],
+              if (JdColors.decorated) ...[const SkinEmptyArt(), const SizedBox(height: 16)],
               Text('아직 함께한 챌린지가 없어요.\n챌린지 탭에서 친구와 시작해 보세요.',
                   textAlign: TextAlign.center, style: TextStyle(color: JdColors.subtle)),
             ],
@@ -511,7 +511,7 @@ class _RecordTile extends StatelessWidget {
     final title = recordTitle(record);
     return InkWell(
       onTap: record.hasPhoto ? () => _showPhoto(context, record) : null,
-      customBorder: const PixelBorder(step: 2, steps: 1),
+      customBorder: PixelBorder(step: 2, steps: 1),
       child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52),
       child: Row(
@@ -521,7 +521,7 @@ class _RecordTile extends StatelessWidget {
               label: '사진 크게 보기',
               child: ClipPath(
                 key: ValueKey('recordPhoto-${record.id}'),
-                clipper: const ShapeBorderClipper(shape: PixelBorder(step: 2, steps: 1)),
+                clipper: ShapeBorderClipper(shape: PixelBorder(step: 2, steps: 1)),
                 child: Image.memory(base64Decode(record.photo!),
                     width: 48, height: 48, fit: BoxFit.cover, gaplessPlayback: true,
                     errorBuilder: (_, __, ___) => const CheckSquare(checked: true)),
