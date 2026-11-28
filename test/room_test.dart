@@ -400,6 +400,33 @@ void main() {
     expect(find.byType(CheckInScreen), findsOneWidget);
   });
 
+  testWidgets('딸기우유 스킨: 진행도는 딸기우유병, 인증하기는 토끼가 내다보는 버튼으로 보인다', (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    JdColors.use(JdSkin.bunny);
+    SeaMotion.enabled = false;
+    addTearDown(() {
+      JdColors.use(JdSkin.wood);
+      SeaMotion.enabled = true;
+    });
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 4, active: 2, n0: 2, goal: 4, total: 6);
+
+    await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now)));
+    await tester.pumpAndSettle();
+    expect(find.byType(MilkBottle), findsOneWidget);
+    expect(find.byType(SeaTank), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.widget<MilkBottle>(find.byType(MilkBottle)).value, 1.0);
+
+    final button = find.widgetWithText(BunnyButton, '오늘 인증하기');
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckInScreen), findsOneWidget);
+  });
+
   testWidgets('인증 화면: 사진·완료 체크가 있어야 저장되고 압축한 JPEG을 올린다', (tester) async {
     tester.view.physicalSize = const Size(800, 2000);
     tester.view.devicePixelRatio = 1.0;

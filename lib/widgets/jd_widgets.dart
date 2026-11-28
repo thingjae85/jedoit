@@ -67,6 +67,21 @@ class CheckSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (JdColors.bunny) {
+      // 딸기우유 스킨: 다 한 칸에 속이 빈 리본 도장.
+      return Container(
+        width: size,
+        height: size,
+        decoration: ShapeDecoration(
+          color: checked ? const Color(0xFFFFE6EF) : JdColors.cream,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(size * 0.3),
+              side: BorderSide(color: checked ? JdColors.leaf : JdColors.edgeStrong, width: 1.5)),
+        ),
+        alignment: Alignment.center,
+        child: checked ? BunnyBow(size: size * 0.5) : null,
+      );
+    }
     if (JdColors.ocean) {
       // 바다 스킨: 다 한 칸에 물고기 도장.
       return Container(

@@ -189,14 +189,11 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13)),
                 ),
-              if (JdColors.ocean)
-                SeaTubeButton(onPressed: _canSubmit ? _submit : null, label: _submitLabel)
-              else
-                FilledButton(
-                  style: _joining ? null : FilledButton.styleFrom(backgroundColor: JdColors.together),
-                  onPressed: _canSubmit ? _submit : null,
-                  child: Text(_submitLabel),
-                ),
+              SkinPrimaryButton(
+                color: _joining ? null : JdColors.together,
+                onPressed: _canSubmit ? _submit : null,
+                label: _submitLabel,
+              ),
             ],
           ),
         ),
@@ -499,7 +496,7 @@ class _PreviewCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(note!, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.woodText)),
           ],
-          if (JdColors.ocean) ...[const SizedBox(height: 12), const SeaStrip()],
+          if (JdColors.decorated) ...[const SizedBox(height: 12), const SkinStrip()],
         ],
       ),
     );

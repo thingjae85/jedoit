@@ -78,7 +78,11 @@ class _JeoduitAppState extends State<JeoduitApp> {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       builder: (context, child) => ColoredBox(
-        color: JdColors.ocean ? const Color(0xFFD3EAEF) : const Color(0xFFF2F3F5),
+        color: JdColors.ocean
+            ? const Color(0xFFD3EAEF)
+            : JdColors.bunny
+                ? const Color(0xFFFBE3EC)
+                : const Color(0xFFF2F3F5),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),

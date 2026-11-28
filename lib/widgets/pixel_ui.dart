@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -5,20 +7,30 @@ import '../theme.dart';
 /// 도트 그림과 어울리게 모서리를 계단처럼 깎은 네모.
 /// [step]은 계단 한 칸 크기, [steps]는 계단 수다. 테두리는 안쪽으로 그린다.
 /// [lip]을 주면 아래쪽에 그만큼 짙은 턱을 그려 눌리는 버튼처럼 보이게 한다 (바탕색과 상관없이 같은 그림자).
+/// 딸기우유 스킨에서는 계단 대신 둥근 모서리로 그린다. 만들 때의 스킨을 기억해서,
+/// 스킨을 바꾸고 다시 그리면 모양이 다른 테두리로 보고 새로 그린다.
 class PixelBorder extends OutlinedBorder {
-  const PixelBorder({this.step = 3, this.steps = 2, this.lip = 0, super.side});
+  PixelBorder({this.step = 3, this.steps = 2, this.lip = 0, super.side}) : round = JdColors.bunny;
+  const PixelBorder._(this.step, this.steps, this.lip, this.round, BorderSide side) : super(side: side);
 
   final double step;
   final int steps;
   final double lip;
 
+  /// 둥근 모서리로 그릴지 (딸기우유 스킨).
+  final bool round;
+
   @override
-  PixelBorder copyWith({BorderSide? side}) => PixelBorder(step: step, steps: steps, lip: lip, side: side ?? this.side);
+  PixelBorder copyWith({BorderSide? side}) => PixelBorder._(step, steps, lip, round, side ?? this.side);
 
   @override
   EdgeInsetsGeometry get dimensions => EdgeInsets.fromLTRB(side.width, side.width, side.width, side.width + lip);
 
   Path _path(Rect r) {
+    if (round) {
+      final radius = math.min(step * steps * 2 + 2, r.shortestSide / 2);
+      return Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(math.max(radius, 0))));
+    }
     final s = step;
     final n = steps;
     final path = Path();
@@ -72,22 +84,29 @@ class PixelBorder extends OutlinedBorder {
   }
 
   @override
-  ShapeBorder scale(double t) => PixelBorder(step: step * t, steps: steps, lip: lip * t, side: side.scale(t));
+  ShapeBorder scale(double t) => PixelBorder._(step * t, steps, lip * t, round, side.scale(t));
 
   @override
-  ShapeBorder? lerpFrom(ShapeBorder? a, double t) =>
-      a is PixelBorder ? PixelBorder(step: step, steps: steps, lip: lip, side: BorderSide.lerp(a.side, side, t)) : super.lerpFrom(a, t);
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is PixelBorder
+      ? PixelBorder._(step, steps, lip, round, BorderSide.lerp(a.side, side, t))
+      : super.lerpFrom(a, t);
 
   @override
-  ShapeBorder? lerpTo(ShapeBorder? b, double t) =>
-      b is PixelBorder ? PixelBorder(step: step, steps: steps, lip: lip, side: BorderSide.lerp(side, b.side, t)) : super.lerpTo(b, t);
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => b is PixelBorder
+      ? PixelBorder._(step, steps, lip, round, BorderSide.lerp(side, b.side, t))
+      : super.lerpTo(b, t);
 
   @override
   bool operator ==(Object other) =>
-      other is PixelBorder && other.step == step && other.steps == steps && other.lip == lip && other.side == side;
+      other is PixelBorder &&
+      other.step == step &&
+      other.steps == steps &&
+      other.lip == lip &&
+      other.round == round &&
+      other.side == side;
 
   @override
-  int get hashCode => Object.hash(step, steps, lip, side);
+  int get hashCode => Object.hash(step, steps, lip, round, side);
 }
 
 /// 계단 모서리 판. 홈과 꾸미기 화면의 묶음 상자에 쓴다.
@@ -427,7 +446,7 @@ class _GameButtonState extends State<GameButton> {
               padding: EdgeInsets.symmetric(horizontal: widget.small ? 9 : 14, vertical: widget.small ? 4 : 7),
               decoration: ShapeDecoration(
                 color: face,
-                shape: const PixelBorder(step: 1, steps: 1),
+                shape: PixelBorder(step: 1, steps: 1),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -822,7 +841,18 @@ class PixelBar extends StatelessWidget {
           widthFactor: v,
           heightFactor: 1,
           // 바다 스킨: 물빛으로 채우고 위에 물마루 한 줄.
-          child: JdColors.ocean
+          child: JdColors.bunny
+              ? const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0, 0.3, 0.3, 1],
+                      colors: [Color(0xFFFFF4F9), Color(0xFFFFF4F9), Color(0xFFFFC9DD), Color(0xFFF7A9C6)],
+                    ),
+                  ),
+                )
+              : JdColors.ocean
               ? const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(

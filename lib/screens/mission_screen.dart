@@ -219,7 +219,7 @@ class _MissionScreenState extends State<MissionScreen> {
             Row(
               children: [
                 ClipPath(
-                  clipper: const ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
+                  clipper: ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
                   child: Image.memory(base64Decode(_photo!), width: 88, height: 88, fit: BoxFit.cover),
                 ),
                 const SizedBox(width: 12),

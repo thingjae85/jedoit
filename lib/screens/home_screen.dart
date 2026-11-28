@@ -677,16 +677,16 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: _selectTab,
-        destinations: JdColors.ocean
+        destinations: JdColors.decorated
             ? const [
                 NavigationDestination(
-                    icon: SeaTabIcon(index: 0), selectedIcon: SeaTabIcon(index: 0, selected: true), label: '홈'),
+                    icon: SkinTabIcon(index: 0), selectedIcon: SkinTabIcon(index: 0, selected: true), label: '홈'),
                 NavigationDestination(
-                    icon: SeaTabIcon(index: 1), selectedIcon: SeaTabIcon(index: 1, selected: true), label: '챌린지'),
+                    icon: SkinTabIcon(index: 1), selectedIcon: SkinTabIcon(index: 1, selected: true), label: '챌린지'),
                 NavigationDestination(
-                    icon: SeaTabIcon(index: 2), selectedIcon: SeaTabIcon(index: 2, selected: true), label: '기록'),
+                    icon: SkinTabIcon(index: 2), selectedIcon: SkinTabIcon(index: 2, selected: true), label: '기록'),
                 NavigationDestination(
-                    icon: SeaTabIcon(index: 3), selectedIcon: SeaTabIcon(index: 3, selected: true), label: '마이'),
+                    icon: SkinTabIcon(index: 3), selectedIcon: SkinTabIcon(index: 3, selected: true), label: '마이'),
               ]
             : const [
           NavigationDestination(
@@ -746,7 +746,7 @@ class _HomeScreenState extends State<HomeScreen> {
               CoinCounter(coins: _prefs.decor.available(state.coins), textKey: const Key('coins')),
             ],
           ),
-          if (JdColors.ocean) ...[const SizedBox(height: 10), const SeaWaves()],
+          if (JdColors.decorated) ...[const SizedBox(height: 10), const SkinWaves()],
           const SizedBox(height: 14),
           if (away >= 2) ...[
             _WelcomeBack(daysAway: away, buddy: buddy),
@@ -868,7 +868,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 4),
           Text('혼자 하기 힘든 날엔 친구랑 같이 해 봐요. 원할 때만 써도 괜찮아요.',
               style: TextStyle(fontSize: 13, color: JdColors.subtle)),
-          if (JdColors.ocean) ...[const SizedBox(height: 12), const SeaWaves()],
+          if (JdColors.decorated) ...[const SizedBox(height: 12), const SkinWaves()],
           const SizedBox(height: 16),
           if (!available)
             const Card(
@@ -1267,7 +1267,7 @@ class _ViewButton extends StatelessWidget {
           height: 24,
           decoration: ShapeDecoration(
             color: selected ? JdColors.cream : Colors.transparent,
-            shape: const PixelBorder(step: 2, steps: 1),
+            shape: PixelBorder(step: 2, steps: 1),
           ),
           child: CustomPaint(
             painter: _HexIconPainter(hive: hive, color: selected ? JdColors.roomNavy : const Color(0xFFB9C6D6)),
@@ -1485,7 +1485,7 @@ class _Legend extends StatelessWidget {
           width: 10,
           height: 10,
           margin: const EdgeInsets.only(left: 3),
-          decoration: ShapeDecoration(color: c, shape: const PixelBorder(step: 1.5, steps: 1)),
+          decoration: ShapeDecoration(color: c, shape: PixelBorder(step: 1.5, steps: 1)),
         );
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1825,8 +1825,8 @@ class _MyPage extends StatelessWidget {
     final account = this.account;
     final scope = JdSkinScope.maybeOf(context);
     return Scaffold(
-      backgroundColor: JdColors.ocean ? Colors.transparent : null,
-      appBar: AppBar(title: const Text('마이'), backgroundColor: JdColors.ocean ? Colors.transparent : null),
+      backgroundColor: JdColors.decorated ? Colors.transparent : null,
+      appBar: AppBar(title: const Text('마이'), backgroundColor: JdColors.decorated ? Colors.transparent : null),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -1899,7 +1899,7 @@ class _SkinOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = skin == JdSkin.ocean ? JdPalette.oceanSkin : JdPalette.woodSkin;
+    final p = JdPalette.of(skin);
     final shape = PixelBorder(
         step: 3, steps: 2, side: BorderSide(color: selected ? JdColors.woodText : JdColors.edge, width: selected ? 2.5 : 1.5));
     return Semantics(
@@ -1927,9 +1927,11 @@ class _SkinOption extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: skin == JdSkin.ocean
-                          ? const [Color(0xFFEAF6F8), Color(0xFFC4E4EB)]
-                          : [p.paper, p.paperDeep],
+                      colors: switch (skin) {
+                        JdSkin.ocean => const [Color(0xFFEAF6F8), Color(0xFFC4E4EB)],
+                        JdSkin.bunny => const [Color(0xFFFFF5F8), Color(0xFFFFDDE9)],
+                        JdSkin.wood => [p.paper, p.paperDeep],
+                      },
                     ),
                     border: Border.all(color: p.edge, width: 1.5),
                   ),
@@ -1938,16 +1940,20 @@ class _SkinOption extends StatelessWidget {
                     children: [
                       Align(
                         alignment: Alignment.topLeft,
-                        child: skin == JdSkin.ocean
-                            ? const SeaShark(size: 20)
-                            : const PixelCoin(size: 20),
+                        child: switch (skin) {
+                          JdSkin.ocean => const SeaShark(size: 20),
+                          JdSkin.bunny => const PixelGlyph(
+                              rows: BunnyArt.face, palette: BunnyArt.palette, size: 20),
+                          JdSkin.wood => const PixelCoin(size: 20),
+                        },
                       ),
                       Align(
                         alignment: Alignment.bottomCenter,
                         child: Container(
                           height: 18,
                           decoration: BoxDecoration(
-                            color: skin == JdSkin.ocean ? null : p.together,
+                            color: skin == JdSkin.ocean ? null : (skin == JdSkin.bunny ? BunnyArt.button : p.together),
+                            borderRadius: skin == JdSkin.bunny ? BorderRadius.circular(8) : null,
                             gradient: skin == JdSkin.ocean
                                 ? const LinearGradient(
                                     begin: Alignment.topCenter,

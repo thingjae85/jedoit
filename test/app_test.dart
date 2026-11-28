@@ -358,6 +358,27 @@ void main() {
     expect(find.byType(SeaTabIcon), findsNothing);
     expect(await const SkinStore().load(), JdSkin.wood);
   });
+
+  testWidgets('마이 탭에서 딸기우유 테마를 고르면 탭 아이콘이 바뀌고 기기에 저장된다', (tester) async {
+    _useTallScreen(tester);
+    SeaMotion.enabled = false;
+    addTearDown(() {
+      JdColors.use(JdSkin.wood);
+      SeaMotion.enabled = true;
+    });
+    await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('skin-bunny')));
+    await tester.pumpAndSettle();
+
+    expect(JdColors.skin, JdSkin.bunny);
+    expect(find.byType(BunnyTabIcon), findsNWidgets(4));
+    expect(find.byType(SeaTabIcon), findsNothing);
+    expect(await const SkinStore().load(), JdSkin.bunny);
+  });
 }
 
 class _FailingRepository implements RecordRepository {
