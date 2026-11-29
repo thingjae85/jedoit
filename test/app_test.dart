@@ -159,7 +159,7 @@ void main() {
     expect(find.textContaining('이 기기·브라우저에만 저장'), findsOneWidget);
   });
 
-  testWidgets('넓은 화면: 탭 줄이 왼쪽에 서고 홈은 두 칸, 미션 화면은 휴대폰 폭으로 뜬다', (tester) async {
+  testWidgets('넓은 화면: 탭 줄이 왼쪽에 늘 있고 홈은 두 칸, 미션 화면은 탭 줄 오른쪽에서 열린다', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -175,17 +175,37 @@ void main() {
 
     await tester.tap(find.text(_fixed(DateTime.now()).first.title));
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(Scaffold).last).width, 640);
+    expect(tester.getSize(find.byType(Scaffold).last).width, 820);
+    expect(find.byType(NavigationRail), findsOneWidget, reason: '여는 화면 위에서도 탭 줄이 보인다');
 
-    await tester.pageBack();
+    // 다른 탭을 누르면 열린 화면을 닫고 그 탭으로 간다.
+    await tester.tap(find.text('기록'));
     await tester.pumpAndSettle();
+    expect(find.text('내 기록'), findsOneWidget);
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
     expect(find.textContaining('이 기기·브라우저에만 저장'), findsOneWidget);
   });
 
+  testWidgets('아이패드 세로 폭: 탭 줄은 왼쪽, 홈은 한 칸', (tester) async {
+    tester.view.physicalSize = const Size(820, 1180);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationRail), findsOneWidget);
+    final room = tester.getCenter(find.text('방1'));
+    final missions = tester.getCenter(find.text('하나만 해도 충분해요'));
+    expect(missions.dy, greaterThan(room.dy), reason: '미션은 내 공간 아래에 있다');
+  });
+
   testWidgets('좁은 화면: 탭 줄은 아래에 있다', (tester) async {
-    _useTallScreen(tester);
+    tester.view.physicalSize = const Size(400, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
