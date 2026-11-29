@@ -247,7 +247,7 @@ class CardGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth < twoColumnWidth) {
+      if (c.maxWidth < twoColumnWidth || children.length < 2) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
