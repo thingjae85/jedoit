@@ -97,7 +97,7 @@ class _VideoTrimScreenState extends State<VideoTrimScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                     children: [
                       Text('${_sec(_total)} 동영상이에요. 올릴 ${_sec(trimWindowSeconds)}를 골라 주세요.',
-                          style: const TextStyle(fontSize: 15, color: JdColors.subtle)),
+                          style: TextStyle(fontSize: 15, color: JdColors.subtle)),
                       const SizedBox(height: 12),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(16),

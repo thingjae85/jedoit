@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/mission_record.dart';
 import '../models/room.dart';
 import '../theme.dart';
+import 'pixel_ui.dart';
+import 'skin.dart';
 
 /// 기기 시간 기준 날짜(시각 제거).
 DateTime dayOf(DateTime t) {
@@ -23,12 +25,12 @@ Map<DateTime, List<MissionRecord>> recordsByDay(Iterable<MissionRecord> records)
 class CategoryChip extends StatelessWidget {
   const CategoryChip({super.key, required this.label, required this.dot, required this.background, required this.foreground});
 
-  const CategoryChip.solo({super.key, required this.label})
+  CategoryChip.solo({super.key, required this.label})
       : dot = JdColors.solo,
         background = JdColors.soloTint,
         foreground = JdColors.soloText;
 
-  const CategoryChip.together({super.key, required this.label})
+  CategoryChip.together({super.key, required this.label})
       : dot = JdColors.togetherFill,
         background = JdColors.togetherChip,
         foreground = JdColors.togetherText;
@@ -42,11 +44,11 @@ class CategoryChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
+      decoration: ShapeDecoration(color: background, shape: JdShapes.tag),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+          Container(width: 8, height: 8, color: dot),
           const SizedBox(width: 6),
           Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: foreground)),
         ],
@@ -57,21 +59,39 @@ class CategoryChip extends StatelessWidget {
 
 /// 둥근 네모 체크 표시(누르는 동작 없음).
 class CheckSquare extends StatelessWidget {
-  const CheckSquare({super.key, required this.checked, this.color = JdColors.solo, this.size = 24});
+  const CheckSquare({super.key, required this.checked, this.color, this.size = 24});
 
   final bool checked;
-  final Color color;
+  final Color? color;
   final double size;
 
   @override
   Widget build(BuildContext context) {
+    if (JdColors.ocean) {
+      // 바다 스킨: 다 한 칸에 물고기 도장.
+      return Container(
+        width: size,
+        height: size,
+        decoration: ShapeDecoration(
+          color: checked ? const Color(0xFFDCEDF9) : JdColors.cream,
+          shape: PixelBorder(
+              step: size / 8,
+              steps: 1,
+              side: BorderSide(color: checked ? JdColors.together : JdColors.edgeStrong, width: 1.5)),
+        ),
+        alignment: Alignment.center,
+        child: checked ? SeaFish(size: size * 0.42) : null,
+      );
+    }
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: checked ? color : Colors.white,
-        borderRadius: BorderRadius.circular(size / 3),
-        border: checked ? null : Border.all(color: JdColors.box, width: 2),
+      decoration: ShapeDecoration(
+        color: checked ? (color ?? JdColors.solo) : JdColors.cream,
+        shape: PixelBorder(
+            step: size / 8,
+            steps: 1,
+            side: BorderSide(color: JdColors.edgeStrong, width: 1.5)),
       ),
       child: checked ? Icon(Icons.check_rounded, size: size * 0.7, color: Colors.white) : null,
     );
@@ -102,24 +122,30 @@ class DayBlob extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color bg;
-    Color fg = JdColors.soloText;
+    // 홈의 이번 주 칸과 같은 색: 한 번 옅은 나무, 두 번 이상 나무, 다 하면 초록 체크.
+    Color fg = JdColors.woodText;
     if (future || count == 0) {
-      bg = today ? Colors.white : JdColors.empty;
+      bg = today ? JdColors.cream : JdColors.paperDeep;
     } else if (full) {
-      bg = JdColors.solo;
+      bg = JdColors.leaf;
+      fg = Colors.white;
+    } else if (count >= 2) {
+      bg = JdColors.wood;
       fg = Colors.white;
     } else {
-      bg = count >= 2 ? JdColors.soloMid : JdColors.soloTint;
+      bg = JdColors.woodLight;
     }
     final outlined = today || selected;
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(size * 0.36),
-        border: outlined ? Border.all(color: JdColors.ink, width: 2) : null,
+        shape: PixelBorder(
+            step: size / 10,
+            steps: 1,
+            side: outlined ? BorderSide(color: JdColors.edgeStrong, width: 1.5) : BorderSide.none),
       ),
       child: full && !future
           ? Icon(Icons.check_rounded, size: size * 0.55, color: fg)
@@ -146,13 +172,16 @@ class FriendAvatar extends StatelessWidget {
       width: size,
       height: size,
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: ring ?? const Color(0xFFE4E6E9), width: 2),
+      decoration: ShapeDecoration(
+        shape: PixelBorder(step: size / 10, steps: 2, side: BorderSide(color: ring ?? JdColors.seam, width: 2)),
       ),
-      child: CircleAvatar(
-        backgroundColor: JdColors.avatars[index % JdColors.avatars.length],
-        child: Text(initial, style: const TextStyle(fontWeight: FontWeight.w700, color: JdColors.ink)),
+      child: Container(
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          color: JdColors.avatars[index % JdColors.avatars.length],
+          shape: PixelBorder(step: size / 14, steps: 2),
+        ),
+        child: Text(initial, style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: JdColors.ink)),
       ),
     );
   }
@@ -178,15 +207,18 @@ class ElementBar extends StatelessWidget {
           Expanded(
             child: Container(
               height: height,
-              decoration: BoxDecoration(
-                color: i < earned ? JdColors.togetherFill : Colors.white,
-                borderRadius: BorderRadius.circular(height < 10 ? height / 2 : 6),
-                border: i < earned
-                    ? null
-                    : Border.all(
-                        color: goal != null && i == goal! - 1 ? JdColors.together : JdColors.togetherEmpty,
-                        width: 2,
-                      ),
+              decoration: ShapeDecoration(
+                color: i < earned ? JdColors.togetherFill : JdColors.cream,
+                shape: PixelBorder(
+                  step: 2,
+                  steps: 1,
+                  side: i < earned
+                      ? BorderSide.none
+                      : BorderSide(
+                          color: goal != null && i == goal! - 1 ? JdColors.together : JdColors.togetherEmpty,
+                          width: 2,
+                        ),
+                ),
               ),
             ),
           ),

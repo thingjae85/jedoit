@@ -9,6 +9,7 @@ import '../models/mission.dart';
 import '../models/mission_record.dart';
 import '../services/record_repository.dart';
 import '../theme.dart';
+import '../widgets/pixel_ui.dart';
 import '../utils/format.dart';
 import '../utils/photo.dart';
 
@@ -148,7 +149,10 @@ class _MissionScreenState extends State<MissionScreen> {
               Container(
                 width: 64,
                 height: 64,
-                decoration: BoxDecoration(color: JdColors.soloTint, borderRadius: BorderRadius.circular(20)),
+                decoration: ShapeDecoration(
+                  color: JdColors.soloTint,
+                  shape: PixelBorder(step: 4, steps: 2, side: BorderSide(color: JdColors.edgeStrong, width: 1.5)),
+                ),
                 child: Icon(mission.icon, size: 32, color: JdColors.solo),
               ),
               const SizedBox(width: 14),
@@ -160,9 +164,9 @@ class _MissionScreenState extends State<MissionScreen> {
                       Text('오늘의 주제: ${theme.title}',
                           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
-                      Text(theme.hint, style: const TextStyle(fontSize: 14, color: JdColors.subtle)),
+                      Text(theme.hint, style: TextStyle(fontSize: 14, color: JdColors.subtle)),
                     ] else
-                      Text(mission.description, style: const TextStyle(fontSize: 15, color: JdColors.subtle)),
+                      Text(mission.description, style: TextStyle(fontSize: 15, color: JdColors.subtle)),
                   ],
                 ),
               ),
@@ -179,24 +183,21 @@ class _MissionScreenState extends State<MissionScreen> {
             else
               Container(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-                decoration: BoxDecoration(color: JdColors.soloTint, borderRadius: BorderRadius.circular(20)),
+                decoration: ShapeDecoration(color: JdColors.cream, shape: JdShapes.card),
                 child: Column(
                   children: [
                     _TimerDisplay(remaining: _remaining!),
                     const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: 1 - _remaining!.inSeconds / (mission.timerMinutes! * 60),
-                        minHeight: 8,
-                        backgroundColor: Colors.white,
-                      ),
+                    PixelBar(
+                      value: 1 - _remaining!.inSeconds / (mission.timerMinutes! * 60),
+                      color: JdColors.leaf,
+                      height: 12,
                     ),
                     const SizedBox(height: 10),
                     Text(
                       _timeUp ? '시간이 끝났어요. 수고했어요.' : '먼저 끝나면 바로 완료해도 돼요.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13, color: JdColors.soloText),
+                      style: TextStyle(fontSize: 13, color: JdColors.soloText),
                     ),
                   ],
                 ),
@@ -205,7 +206,7 @@ class _MissionScreenState extends State<MissionScreen> {
           const SizedBox(height: 24),
           const Text('남기고 싶으면 (선택)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          const Text('사진과 메모는 나만 봐요. 사진은 방 벽 액자에 걸려요.',
+          Text('사진과 메모는 나만 봐요. 사진은 방 벽 액자에 걸려요.',
               style: TextStyle(fontSize: 12, color: JdColors.subtle)),
           const SizedBox(height: 12),
           if (_photo == null)
@@ -217,8 +218,8 @@ class _MissionScreenState extends State<MissionScreen> {
           else
             Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                ClipPath(
+                  clipper: const ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
                   child: Image.memory(base64Decode(_photo!), width: 88, height: 88, fit: BoxFit.cover),
                 ),
                 const SizedBox(width: 12),
@@ -245,7 +246,7 @@ class _MissionScreenState extends State<MissionScreen> {
             child: Text(_saving ? '저장 중...' : '했어요'),
           ),
           const SizedBox(height: 8),
-          const Text('안 남겨도 완료돼요.',
+          Text('안 남겨도 완료돼요.',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: JdColors.faint)),
         ],
       ),
@@ -264,8 +265,8 @@ class _TimerDisplay extends StatelessWidget {
       child: Text(
         formatDuration(remaining),
         key: const Key('timerText'),
-        style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800, color: JdColors.soloText,
-            fontFeatures: [FontFeature.tabularFigures()]),
+        style: TextStyle(fontSize: 56, fontWeight: FontWeight.w800, color: JdColors.soloText,
+            fontFeatures: const [FontFeature.tabularFigures()]),
       ),
     );
   }

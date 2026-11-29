@@ -20,6 +20,7 @@ dependencies:
     path: packages/video_trim
   web: ^1.1.2
 
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

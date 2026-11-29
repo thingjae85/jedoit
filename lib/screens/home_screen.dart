@@ -21,6 +21,7 @@ import '../utils/format.dart';
 import '../utils/photo.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/skin.dart';
 import '../widgets/space_view.dart';
 import 'decor_screen.dart';
 import 'mission_screen.dart';
@@ -69,8 +70,11 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MissionRecord> _records = [];
   bool _loadFailed = false;
 
-  RoomSummary? _room;
-  List<RoomMember> _members = [];
+  /// 내가 참여 중인 챌린지 방들 (최근에 만든 방부터).
+  List<_JoinedRoom> _joined = [];
+
+  /// 최근에 끝났고 아직 다시 하지 않은 방들. 여기서 바로 다시 할 수 있다.
+  List<_JoinedRoom> _finished = [];
 
   late final SpaceStore _space = widget.space ?? SpaceStore();
   SpacePrefs _prefs = const SpacePrefs();
@@ -97,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_challengeAvailable && widget.drafts?.invite != null) {
       _tab = _challengeTab;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openChallenge();
+        if (mounted) _newChallenge();
       });
     }
   }
@@ -207,71 +211,71 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// 챌린지 탭의 친구 줄과 챌린지 카드에 쓸 내 방. 실패해도 홈은 그대로 쓴다.
+  /// 챌린지 탭의 친구 줄과 챌린지 카드에 쓸 내 방들. 실패해도 홈은 그대로 쓴다.
   Future<void> _loadRoom() async {
     final rooms = widget.rooms;
     if (rooms == null || !(widget.account?.signedIn ?? false)) {
-      if (_room != null && mounted) {
+      if ((_joined.isNotEmpty || _finished.isNotEmpty) && mounted) {
         setState(() {
-          _room = null;
-          _members = [];
+          _joined = [];
+          _finished = [];
         });
       }
       return;
     }
     try {
-      final id = await rooms.myRoomId();
-      final summary = id == null ? null : await rooms.summary(id);
-      final members = id == null ? <RoomMember>[] : await rooms.members(id);
+      final ids = await rooms.myRoomIds();
+      final joined = await Future.wait(ids.map((id) async =>
+          _JoinedRoom(id, await rooms.summary(id), await rooms.members(id))));
       if (!mounted) return;
-      setState(() {
-        _room = summary;
-        _members = members;
-      });
+      setState(() => _joined = joined);
+    } catch (_) {}
+    try {
+      final ids = await rooms.finishedRoomIds();
+      final finished = await Future.wait(ids.map((id) async =>
+          _JoinedRoom(id, await rooms.summary(id), const [])));
+      if (mounted) setState(() => _finished = finished);
     } catch (_) {}
   }
 
-  /// 함께하기: 로그인 → (참여 중인 방이 없으면) 방 만들기·참가 → 방 화면.
-  Future<void> _openChallenge() async {
+  /// 친구 챌린지를 쓸 준비: 서버 연결 확인과 로그인(또는 게스트 참여).
+  Future<bool> _readyForChallenge() async {
     if (!_challengeAvailable) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('지금은 서버에 연결하지 못해 친구 챌린지를 쓸 수 없어요')),
       );
-      return;
+      return false;
     }
-    final account = widget.account!;
-    final rooms = widget.rooms!;
-    if (!account.signedIn && !await _askHowToJoin()) return;
-    if (!mounted) return;
-    String? roomId;
-    try {
-      roomId = await rooms.myRoomId();
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('방 정보를 불러오지 못했어요. 다시 시도해 주세요')),
-      );
-      return;
-    }
-    if (!mounted) return;
-    if (roomId == null) {
-      roomId = await Navigator.of(context).push<String>(
-        MaterialPageRoute(
-          builder: (_) =>
-              RoomEntryScreen(rooms: rooms, inviteCode: widget.drafts?.invite),
-        ),
-      );
-      if (roomId == null || !mounted) return;
-      widget.drafts?.clearInvite();
-    } else if (widget.drafts?.invite != null) {
-      widget.drafts!.clearInvite();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('이미 참여 중인 방이 있어 그 방을 열었어요')),
-      );
-    }
+    if (widget.account!.signedIn) return true;
+    if (!await _askHowToJoin() || !mounted) return false;
+    // 로그인한 계정에 이미 참여 중인 방이 있으면 목록에 보이게 한다.
+    await _loadRoom();
+    return mounted;
+  }
+
+  /// 새 챌린지: 방 만들기 또는 초대 코드로 참가 → 그 방 화면.
+  Future<void> _newChallenge() async {
+    final wasSignedIn = widget.account?.signedIn ?? false;
+    if (!await _readyForChallenge() || !mounted) return;
+    final invite = widget.drafts?.invite;
+    // 방금 로그인했는데 이미 참여 중인 방이 있으면, 초대받은 게 아닌 한 목록을 먼저 보여 준다.
+    if (!wasSignedIn && invite == null && _joined.isNotEmpty) return;
+    final roomId = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => RoomEntryScreen(rooms: widget.rooms!, inviteCode: invite),
+      ),
+    );
+    if (roomId == null || !mounted) return;
+    widget.drafts?.clearInvite();
+    await _openRoom(roomId);
+  }
+
+  /// 참여 중인 방 하나를 연다.
+  Future<void> _openRoom(String roomId) async {
+    if (!await _readyForChallenge() || !mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-          builder: (_) => RoomScreen(rooms: rooms, roomId: roomId!)),
+          builder: (_) => RoomScreen(rooms: widget.rooms!, roomId: roomId)),
     );
     if (mounted) setState(() {});
     await _loadRoom();
@@ -442,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final shop = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.lock_rounded, color: JdColors.wood, size: 32),
+        icon: Icon(Icons.lock_rounded, color: JdColors.wood, size: 32),
         title: const Text('아직 잠겨 있어요', textAlign: TextAlign.center),
         content: const Text(
           '오늘의 미션을 하나 해 보세요.\n상자가 치워지면 꾸미기가 열려요.\n\n상점은 지금도 구경하고 미리 사 둘 수 있어요.',
@@ -523,7 +527,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ListTile(
                 leading: Image.asset(b.asset, width: 44, height: 46, filterQuality: FilterQuality.none),
                 title: Text(b.name),
-                trailing: b.id == _prefs.buddy ? const Icon(Icons.check, color: JdColors.solo) : null,
+                trailing: b.id == _prefs.buddy ? Icon(Icons.check, color: JdColors.solo) : null,
                 onTap: () => Navigator.of(ctx).pop(b.id),
               ),
           ],
@@ -617,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('${formatDateTime(letter.writtenAt)}에 썼어요',
-                  style: const TextStyle(fontSize: 12, color: JdColors.subtle)),
+                  style: TextStyle(fontSize: 12, color: JdColors.subtle)),
               const SizedBox(height: 12),
               Text(letter.text, style: const TextStyle(fontSize: 15, height: 1.5)),
             ],
@@ -658,6 +662,8 @@ class _HomeScreenState extends State<HomeScreen> {
           repository: widget.repository,
           initialDay: _recordsDay,
           onPickMission: () => _selectTab(_homeTab),
+          loadChallenges: _challengeAvailable && widget.account!.signedIn ? widget.rooms!.history : null,
+          onOpenChallenge: _openRoom,
         ),
       _homeTab => _homeBody(context),
       _challengeTab => _challengeBody(context),
@@ -667,11 +673,22 @@ class _HomeScreenState extends State<HomeScreen> {
           onDelete: _requestDeletion),
     };
     return Scaffold(
-      body: body,
+      body: SeaBackdrop(child: body),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: _selectTab,
-        destinations: const [
+        destinations: JdColors.ocean
+            ? const [
+                NavigationDestination(
+                    icon: SeaTabIcon(index: 0), selectedIcon: SeaTabIcon(index: 0, selected: true), label: '홈'),
+                NavigationDestination(
+                    icon: SeaTabIcon(index: 1), selectedIcon: SeaTabIcon(index: 1, selected: true), label: '챌린지'),
+                NavigationDestination(
+                    icon: SeaTabIcon(index: 2), selectedIcon: SeaTabIcon(index: 2, selected: true), label: '기록'),
+                NavigationDestination(
+                    icon: SeaTabIcon(index: 3), selectedIcon: SeaTabIcon(index: 3, selected: true), label: '마이'),
+              ]
+            : const [
           NavigationDestination(
               icon: Icon(Icons.check_box_outlined),
               selectedIcon: Icon(Icons.check_box),
@@ -720,7 +737,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('${today.month}월 ${today.day}일 ${_weekdays[today.weekday - 1]}요일',
-                        style: const TextStyle(fontSize: 12, color: JdColors.subtle, letterSpacing: 0.2)),
+                        style: TextStyle(fontSize: 12, color: JdColors.subtle, letterSpacing: 0.2)),
                     const SizedBox(height: 2),
                     Text('저두잇', style: gameText(size: 24, height: 1.2)),
                   ],
@@ -729,6 +746,7 @@ class _HomeScreenState extends State<HomeScreen> {
               CoinCounter(coins: _prefs.decor.available(state.coins), textKey: const Key('coins')),
             ],
           ),
+          if (JdColors.ocean) ...[const SizedBox(height: 10), const SeaWaves()],
           const SizedBox(height: 14),
           if (away >= 2) ...[
             _WelcomeBack(daysAway: away, buddy: buddy),
@@ -841,15 +859,16 @@ class _HomeScreenState extends State<HomeScreen> {
               const Spacer(),
               if (available)
                 IconButton(
-                  tooltip: '친구 초대',
-                  icon: const Icon(Icons.person_add_alt_outlined),
-                  onPressed: _openChallenge,
+                  tooltip: '새 챌린지',
+                  icon: const Icon(Icons.add_circle_outline),
+                  onPressed: _joined.length < maxOpenRooms ? _newChallenge : null,
                 ),
             ],
           ),
           const SizedBox(height: 4),
-          const Text('혼자 하기 힘든 날엔 친구랑 같이 해 봐요. 원할 때만 써도 괜찮아요.',
+          Text('혼자 하기 힘든 날엔 친구랑 같이 해 봐요. 원할 때만 써도 괜찮아요.',
               style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+          if (JdColors.ocean) ...[const SizedBox(height: 12), const SeaWaves()],
           const SizedBox(height: 16),
           if (!available)
             const Card(
@@ -860,18 +879,48 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             )
           else ...[
-            _FriendRow(
-              members: _members,
-              signedIn: widget.account!.signedIn,
-              onTap: _openChallenge,
-            ),
-            const SizedBox(height: 16),
-            _ChallengeCard(
-              room: _room,
-              signedIn: widget.account!.signedIn,
-              invited: widget.drafts?.invite != null,
-              onTap: _openChallenge,
-            ),
+            for (final j in _joined) ...[
+              _ChallengeCard(
+                room: j.summary,
+                members: j.members,
+                signedIn: true,
+                invited: false,
+                onTap: () => _openRoom(j.id),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (_joined.length < maxOpenRooms)
+              _ChallengeCard(
+                room: null,
+                another: _joined.isNotEmpty,
+                signedIn: widget.account!.signedIn,
+                invited: widget.drafts?.invite != null,
+                onTap: _newChallenge,
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('챌린지는 한 번에 $maxOpenRooms개까지 함께할 수 있어요. 하나가 끝나면 새로 시작해 보세요.',
+                    style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+              ),
+            if (_finished.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              const Text('최근에 끝난 챌린지',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('결과를 보고, 같은 친구들과 바로 다시 할 수 있어요. 지난 챌린지는 모두 기록 탭에 있어요.',
+                  style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+              const SizedBox(height: 10),
+              for (final j in _finished) ...[
+                _ChallengeCard(
+                  room: j.summary,
+                  signedIn: true,
+                  invited: false,
+                  onTap: () => _openRoom(j.id),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ],
           ],
         ],
       ),
@@ -899,13 +948,13 @@ class _WelcomeBack extends StatelessWidget {
         children: [
           Image.asset(buddy.asset, width: 33, height: 35, filterQuality: FilterQuality.none),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('다시 와줘서 반가워요',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: JdColors.woodText)),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text('쉬었던 날도 괜찮아요. 그동안 채운 방은 그대로예요.\n오늘은 제일 쉬운 거 하나만 해 볼까요?',
                     style: TextStyle(fontSize: 13, height: 1.45, color: JdColors.subtle)),
               ],
@@ -1112,11 +1161,11 @@ class _RoomCard extends StatelessWidget {
                     light: true,
                     onTap: () => onOpenLetter(letter!),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.mail, size: 14, color: JdColors.togetherText),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text('편지가 왔어요',
                             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: JdColors.togetherText)),
                       ],
@@ -1147,7 +1196,7 @@ class _BuddyBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const shape = PixelBorder(step: 3, steps: 1, side: BorderSide(color: JdColors.outline, width: 2));
+    final shape = PixelBorder(step: 3, steps: 1, side: BorderSide(color: JdColors.edgeStrong, width: 1.5));
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1169,10 +1218,10 @@ class _BuddyBubble extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(line, style: const TextStyle(fontSize: 13, height: 1.35, color: JdColors.ink)),
+                        Text(line, style: TextStyle(fontSize: 13, height: 1.35, color: JdColors.ink)),
                         if (change != null)
                           Text(change!,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: JdColors.leafDeep)),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: JdColors.leafDeep)),
                       ],
                     ),
                   ),
@@ -1183,12 +1232,12 @@ class _BuddyBubble extends StatelessWidget {
           ),
         ),
         // 꼬리: 도트 계단 삼각형. 말풍선 테두리를 덮어 이어 보이게 한다.
-        const Positioned(
+        Positioned(
           left: 18,
           top: 0,
           child: IgnorePointer(
             child: PixelGlyph(
-              rows: ['...oo...', '..occo..', '.occcco.', 'occccccco'],
+              rows: const ['...oo...', '..occo..', '.occcco.', 'occccccco'],
               palette: {'c': JdColors.cream, 'o': JdColors.outline},
               size: 10,
             ),
@@ -1277,95 +1326,15 @@ class _HexIconPainter extends CustomPainter {
 }
 
 /// 같은 방 참가자 동그라미 줄. 방이 없으면 나와 초대 버튼만 보인다.
-class _FriendRow extends StatelessWidget {
-  const _FriendRow(
-      {required this.members, required this.signedIn, required this.onTap});
+/// 내가 참여 중인 방과 그 방의 참가자들.
+class _JoinedRoom {
+  const _JoinedRoom(this.id, this.summary, this.members);
 
+  final String id;
+  final RoomSummary summary;
   final List<RoomMember> members;
-  final bool signedIn;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final people = members.isEmpty
-        ? [(name: '나', label: '나')]
-        : [
-            for (final m in [
-              ...members.where((m) => m.isMe),
-              ...members.where((m) => !m.isMe)
-            ])
-              (name: m.nickname, label: m.isMe ? '나' : m.displayName),
-          ];
-    return SizedBox(
-      height: 76,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (final (i, p) in people.indexed)
-            _FriendSlot(
-              label: p.label,
-              onTap: onTap,
-              child: FriendAvatar(
-                  name: p.name,
-                  index: i,
-                  ring: members.isEmpty ? null : JdColors.togetherFill),
-            ),
-          if (members.length < 4)
-            _FriendSlot(
-              label: '초대',
-              onTap: onTap,
-              child: Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: JdColors.panel,
-                  border: Border.all(color: const Color(0xFFE4E6E9), width: 2),
-                ),
-                child: const Icon(Icons.add, color: JdColors.subtle),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
-class _FriendSlot extends StatelessWidget {
-  const _FriendSlot(
-      {required this.label, required this.onTap, required this.child});
-
-  final String label;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: 56,
-          child: Column(
-            children: [
-              child,
-              const SizedBox(height: 6),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style:
-                      const TextStyle(fontSize: 12, color: Color(0xFF4A5056))),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 이번 주(월~일) 날짜 줄. 그날 마친 미션 수를 칸에 보여 준다.
 class _WeekStrip extends StatelessWidget {
   const _WeekStrip({
     required this.today,
@@ -1406,9 +1375,9 @@ class _WeekStrip extends StatelessWidget {
                     loadFailed ? '다시 불러오기' : '전체 기록 $recordCount개 보기',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.woodText),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.woodText),
                   ),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: JdColors.woodText),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: JdColors.woodText),
                 ],
               ),
             ),
@@ -1425,8 +1394,8 @@ class _WeekStrip extends StatelessWidget {
                     Expanded(child: _day(monday.add(Duration(days: i)), _weekdays[i])),
                 ],
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
                 child: Divider(height: 1, color: JdColors.seam),
               ),
               Padding(
@@ -1436,7 +1405,7 @@ class _WeekStrip extends StatelessWidget {
                     Expanded(
                       child: Text(
                         loadFailed ? '기록을 불러오지 못했어요' : '오늘 $todayCount번 완료',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: JdColors.ink),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: JdColors.ink),
                       ),
                     ),
                     if (!loadFailed) _Legend(),
@@ -1521,13 +1490,13 @@ class _Legend extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text('적게', style: TextStyle(fontSize: 11, color: JdColors.faint)),
+        Text('적게', style: TextStyle(fontSize: 11, color: JdColors.faint)),
         const SizedBox(width: 2),
         swatch(JdColors.woodLight),
         swatch(JdColors.wood),
         swatch(JdColors.leaf),
         const SizedBox(width: 4),
-        const Text('다', style: TextStyle(fontSize: 11, color: JdColors.faint)),
+        Text('다', style: TextStyle(fontSize: 11, color: JdColors.faint)),
       ],
     );
   }
@@ -1544,7 +1513,7 @@ class _MissionPanel extends StatelessWidget {
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(height: 1, indent: 52, color: JdColors.seam),
+            if (i > 0) Divider(height: 1, indent: 52, color: JdColors.seam),
             children[i],
           ],
         ],
@@ -1595,13 +1564,13 @@ class _MissionRow extends StatelessWidget {
                             decoration: completed ? TextDecoration.lineThrough : null,
                             decorationColor: JdColors.seamDark)),
                     if (completed)
-                      const Text('오늘 완료했어요 · 다시 해도 좋아요',
+                      Text('오늘 완료했어요 · 다시 해도 좋아요',
                           style: TextStyle(fontSize: 12, color: JdColors.faint))
                     else if (subtitle != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(subtitle!,
-                            style: const TextStyle(fontSize: 12, color: JdColors.woodText, fontWeight: FontWeight.w600)),
+                            style: TextStyle(fontSize: 12, color: JdColors.woodText, fontWeight: FontWeight.w600)),
                       ),
                   ],
                 ),
@@ -1614,10 +1583,10 @@ class _MissionRow extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.timer_outlined, size: 14, color: JdColors.faint),
+                      Icon(Icons.timer_outlined, size: 14, color: JdColors.faint),
                       const SizedBox(width: 3),
                       Text('${mission.timerMinutes}분',
-                          style: const TextStyle(fontSize: 12, color: JdColors.faint)),
+                          style: TextStyle(fontSize: 12, color: JdColors.faint)),
                     ],
                   ),
                 ),
@@ -1646,20 +1615,20 @@ class _AddMissionRow extends StatelessWidget {
             Container(
               width: 24,
               height: 24,
-              decoration: const ShapeDecoration(
+              decoration: ShapeDecoration(
                 shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: JdColors.seamDark, width: 1.5)),
               ),
-              child: const Icon(Icons.add, size: 16, color: JdColors.woodText),
+              child: Icon(Icons.add, size: 16, color: JdColors.woodText),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('내 미션 추가',
+                  Text('내 미션 추가',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.woodText)),
                   if (hint != null)
-                    Text(hint!, style: const TextStyle(fontSize: 12, color: JdColors.faint)),
+                    Text(hint!, style: TextStyle(fontSize: 12, color: JdColors.faint)),
                 ],
               ),
             ),
@@ -1681,12 +1650,12 @@ class _LetterRow extends StatelessWidget {
       depth: 3,
       child: InkWell(
         onTap: onTap,
-        child: const Padding(
-          padding: EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
           child: Row(
             children: [
               PixelGlyph(
-                rows: [
+                rows: const [
                   'oooooooooo',
                   'owwwwwwwwo',
                   'oowwwwwwoo',
@@ -1698,7 +1667,7 @@ class _LetterRow extends StatelessWidget {
                 palette: {'o': JdColors.woodText, 'w': JdColors.cream},
                 size: 16,
               ),
-              SizedBox(width: 14),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1723,9 +1692,17 @@ class _ChallengeCard extends StatelessWidget {
       {required this.room,
       required this.signedIn,
       required this.invited,
-      required this.onTap});
+      required this.onTap,
+      this.members = const [],
+      this.another = false});
 
   final RoomSummary? room;
+
+  /// 이 방에 함께 있는 사람들. 카드 아래에 작은 얼굴로 보여 준다.
+  final List<RoomMember> members;
+
+  /// 이미 참여 중인 방이 있고, 하나 더 시작하는 카드.
+  final bool another;
   final bool signedIn;
   final bool invited;
   final VoidCallback onTap;
@@ -1746,20 +1723,25 @@ class _ChallengeCard extends StatelessWidget {
     } else if (invited) {
       title = '초대받은 방이 있어요';
       detail = signedIn ? '눌러서 참가해 보세요' : '로그인 없이 닉네임만으로 참가할 수 있어요';
+    } else if (another) {
+      title = '챌린지 하나 더 시작하기';
+      detail = '새 방을 만들거나 초대 코드로 다른 방에 참가해요';
     } else {
       title = '친구와 함께 챌린지';
       detail = signedIn ? '정리·책 읽기·운동 등 할 일과 기간을 정해 함께 해요' : '로그인 없이도 친구를 초대할 수 있어요';
     }
     return Material(
-      color: JdColors.togetherTint,
-      borderRadius: BorderRadius.circular(18),
+      color: JdColors.cream,
+      shape: JdShapes.card,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        customBorder: JdShapes.card,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
+              Icon(r == null ? Icons.add_circle_outline : challengeIcon(r.kind), color: JdColors.together),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1769,29 +1751,61 @@ class _ChallengeCard extends StatelessWidget {
                             fontSize: 15, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text(detail,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 13, color: JdColors.subtle)),
                     if (showProgress && (r!.goal ?? r.totalElements) > 0) ...[
                       const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(
-                          value: (r.earned / (r.goal ?? r.totalElements)).clamp(0.0, 1.0).toDouble(),
-                          minHeight: 6,
-                          backgroundColor: Colors.white,
-                          color: JdColors.together,
-                        ),
+                      PixelBar(
+                        value: r.earned / (r.goal ?? r.totalElements),
+                        color: JdColors.together,
                       ),
+                    ],
+                    if (r != null && members.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _MemberLine(members: members),
                     ],
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: JdColors.subtle),
+              Icon(Icons.chevron_right, color: JdColors.subtle),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 챌린지 카드 아래 함께하는 사람 줄: 작은 얼굴과 "철수와 함께".
+class _MemberLine extends StatelessWidget {
+  const _MemberLine({required this.members});
+
+  final List<RoomMember> members;
+
+  @override
+  Widget build(BuildContext context) {
+    final friends = members.where((m) => !m.isMe).map((m) => m.displayName).toList();
+    final text = friends.isEmpty
+        ? '친구를 초대해 보세요'
+        : friends.length <= 2
+            ? '${friends.join(', ')}와 함께'
+            : '${friends.take(2).join(', ')} 외 ${friends.length - 2}명과 함께';
+    return Row(
+      children: [
+        for (final (i, m) in members.take(4).indexed)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ExcludeSemantics(child: FriendAvatar(name: m.nickname, index: i, size: 26)),
+          ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: JdColors.subtle)),
+        ),
+      ],
     );
   }
 }
@@ -1809,11 +1823,17 @@ class _MyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final account = this.account;
+    final scope = JdSkinScope.maybeOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('마이')),
+      backgroundColor: JdColors.ocean ? Colors.transparent : null,
+      appBar: AppBar(title: const Text('마이'), backgroundColor: JdColors.ocean ? Colors.transparent : null),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
+          if (scope != null) ...[
+            _SkinPicker(current: scope.skin, onPick: scope.onChange),
+            const SizedBox(height: 20),
+          ],
           if (account == null)
             const Card(
               child: Padding(
@@ -1836,6 +1856,129 @@ class _MyPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 마이 탭 테마 고르기. 고르면 바로 앱 전체 모양이 바뀌고 이 기기에 저장된다.
+class _SkinPicker extends StatelessWidget {
+  const _SkinPicker({required this.current, required this.onPick});
+
+  final JdSkin current;
+  final ValueChanged<JdSkin> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('테마', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: JdColors.ink)),
+        const SizedBox(height: 4),
+        Text('고르면 바로 바뀌고, 이 기기에 저장돼요.', style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final skin in JdSkin.values) ...[
+              if (skin != JdSkin.values.first) const SizedBox(width: 12),
+              Expanded(child: _SkinOption(skin: skin, selected: skin == current, onTap: () => onPick(skin))),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SkinOption extends StatelessWidget {
+  const _SkinOption({required this.skin, required this.selected, required this.onTap});
+
+  final JdSkin skin;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = skin == JdSkin.ocean ? JdPalette.oceanSkin : JdPalette.woodSkin;
+    final shape = PixelBorder(
+        step: 3, steps: 2, side: BorderSide(color: selected ? JdColors.woodText : JdColors.edge, width: selected ? 2.5 : 1.5));
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: '${skin.label} 테마',
+      excludeSemantics: true,
+      child: Material(
+        key: Key('skin-${skin.name}'),
+        color: JdColors.cream,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 그 스킨의 바탕·판·버튼을 작게 보여 준다.
+                Container(
+                  height: 72,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: skin == JdSkin.ocean
+                          ? const [Color(0xFFEAF6F8), Color(0xFFC4E4EB)]
+                          : [p.paper, p.paperDeep],
+                    ),
+                    border: Border.all(color: p.edge, width: 1.5),
+                  ),
+                  padding: const EdgeInsets.all(8),
+                  child: Stack(
+                    children: [
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: skin == JdSkin.ocean
+                            ? const SeaShark(size: 20)
+                            : const PixelCoin(size: 20),
+                      ),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: skin == JdSkin.ocean ? null : p.together,
+                            gradient: skin == JdSkin.ocean
+                                ? const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: [0, 0.45, 0.45, 1],
+                                    colors: [Color(0xFFE9F7FA), Color(0xFFE9F7FA), Color(0xFF7CCBDD), Color(0xFF3896B2)],
+                                  )
+                                : null,
+                            border: Border.all(
+                                color: skin == JdSkin.ocean ? const Color(0xFF4E93A6) : p.edgeStrong, width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(skin.label,
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: JdColors.ink)),
+                    ),
+                    if (selected) Icon(Icons.check_circle, size: 18, color: JdColors.woodText),
+                  ],
+                ),
+                Text(skin.description, style: TextStyle(fontSize: 12, color: JdColors.subtle)),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
