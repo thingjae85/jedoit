@@ -11,6 +11,7 @@ import 'services/skin_store.dart';
 import 'services/space_store.dart';
 import 'theme.dart';
 import 'widgets/skin.dart';
+import 'widgets/wide_layout.dart';
 
 /// 저두잇 앱 루트.
 /// [repository]를 주입할 수 있게 해 테스트에서 저장소를 교체하기 쉽게 한다.
@@ -77,15 +78,7 @@ class _JeoduitAppState extends State<JeoduitApp> {
       title: '저두잇',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      builder: (context, child) => ColoredBox(
-        color: JdColors.ocean ? const Color(0xFFD3EAEF) : const Color(0xFFF2F3F5),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: child!,
-          ),
-        ),
-      ),
+      builder: (context, child) => JdAppFrame(child: child!),
       home: HomeScreen(
         repository: _repo,
         account: widget.account,
