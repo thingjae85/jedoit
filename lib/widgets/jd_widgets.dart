@@ -216,14 +216,14 @@ class FriendAvatar extends StatelessWidget {
       height: size,
       padding: const EdgeInsets.all(3),
       decoration: ShapeDecoration(
-        shape: PixelBorder(step: size / 10, steps: 2, side: BorderSide(color: ring ?? JdColors.seam, width: 2)),
+        shape: CircleBorder(side: BorderSide(color: ring ?? JdColors.seam, width: 2)),
       ),
       child: Container(
         alignment: Alignment.center,
         clipBehavior: Clip.antiAlias,
         decoration: ShapeDecoration(
           color: JdColors.avatars[index % JdColors.avatars.length],
-          shape: PixelBorder(step: size / 14, steps: 2),
+          shape: const CircleBorder(),
         ),
         child: Stack(
           fit: StackFit.expand,
