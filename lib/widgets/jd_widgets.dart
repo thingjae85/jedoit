@@ -233,8 +233,8 @@ class FriendAvatar extends StatelessWidget {
                   style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: JdColors.ink)),
             ),
             if (url != null)
-              Image.network(
-                url,
+              Image(
+                image: ProfilePhotos.imageFor(url),
                 key: ValueKey(url),
                 fit: BoxFit.cover,
                 gaplessPlayback: true,

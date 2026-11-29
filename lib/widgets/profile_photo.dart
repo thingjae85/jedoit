@@ -96,7 +96,7 @@ class _ProfilePhotoCardState extends State<ProfilePhotoCard> {
                     children: [
                       Text('프로필 사진', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: JdColors.ink)),
                       const SizedBox(height: 4),
-                      Text('모든 챌린지방에서 이 사진이 보여요. 방마다 다른 사진은 방의 참가자 목록에서 내 사진을 눌러 바꿀 수 있어요.',
+                      Text('모든 챌린지방에 보이는 기본 사진이에요.\n방마다 다르게 하려면 방 참가자 목록에서 내 사진을 눌러요.',
                           style: TextStyle(fontSize: 12, color: JdColors.subtle)),
                       const SizedBox(height: 8),
                       Wrap(
@@ -132,6 +132,7 @@ Future<void> showRoomPhotoSheet(BuildContext context, {required String roomId, r
   photos.ensureMine();
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: JdColors.paper,
     showDragHandle: true,
     builder: (sheet) => ListenableBuilder(
@@ -145,7 +146,7 @@ Future<void> showRoomPhotoSheet(BuildContext context, {required String roomId, r
         }
 
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -175,7 +176,7 @@ Future<void> showRoomPhotoSheet(BuildContext context, {required String roomId, r
                     final jpeg = await _pickSmall(context);
                     if (jpeg != null && sheet.mounted) await apply(jpeg, '이 방 프로필 사진을 바꿨어요.');
                   },
-                  child: const Text('이 방에서만 쓸 사진 고르기'),
+                  child: Text(roomOnly ? '이 방 사진 다른 걸로 바꾸기' : '이 방에서만 쓸 사진 고르기'),
                 ),
                 if (roomOnly) ...[
                   const SizedBox(height: 8),

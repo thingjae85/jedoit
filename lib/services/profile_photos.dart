@@ -1,6 +1,7 @@
 import 'dart:math';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// 방 한 사람의 프로필 사진. [url]이 null이면 사진이 없다.
@@ -38,6 +39,9 @@ class ProfilePhotos extends ChangeNotifier {
 
   /// 앱 전체에서 쓰는 하나. 서버에 연결하지 못했으면 null이고, 그러면 첫 글자만 보여 준다.
   static ProfilePhotos? instance;
+
+  /// 사진 주소를 그림으로 바꾼다. 테스트에서는 기기 안의 그림으로 바꿔 끼운다.
+  static ImageProvider Function(String url) imageFor = NetworkImage.new;
 
   final ProfilePhotoBackend backend;
 
