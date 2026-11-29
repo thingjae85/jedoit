@@ -23,6 +23,7 @@ import '../widgets/jd_widgets.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/skin.dart';
 import '../widgets/space_view.dart';
+import '../widgets/wide_layout.dart';
 import 'decor_screen.dart';
 import 'mission_screen.dart';
 import 'records_screen.dart';
@@ -672,9 +673,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onSignIn: _signIn,
           onDelete: _requestDeletion),
     };
-    return Scaffold(
-      body: SeaBackdrop(child: body),
-      bottomNavigationBar: NavigationBar(
+    final bar = NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: _selectTab,
         destinations: JdColors.ocean
@@ -706,8 +705,21 @@ class _HomeScreenState extends State<HomeScreen> {
               selectedIcon: Icon(Icons.person),
               label: '마이'),
         ],
-      ),
-    );
+      );
+    return LayoutBuilder(builder: (context, c) {
+      if (!isWide(c)) return Scaffold(body: SeaBackdrop(child: body), bottomNavigationBar: bar);
+      // 넓은 화면: 탭 줄을 왼쪽에 세우고, 홈 말고는 읽기 좋은 폭으로 가운데 둔다.
+      return Scaffold(
+        body: SeaBackdrop(
+          child: Row(
+            children: [
+              SafeArea(right: false, child: SideTabs(bar: bar)),
+              Expanded(child: _tab == _homeTab ? body : ReadableWidth(maxWidth: _tab > _recordsTab ? 640 : 820, child: body)),
+            ],
+          ),
+        ),
+      );
+    });
   }
 
   Widget _homeBody(BuildContext context) {
@@ -726,7 +738,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final night = isNightTime(now);
 
     return SafeArea(
-      child: ListView(
+      child: SplitList(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         children: [
           Row(
@@ -775,7 +787,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onTapBuddy: _chooseBuddy,
             onOpenLetter: _openLetter,
           ),
-          const SizedBox(height: 26),
+          const ColumnBreak(),
           const SectionTitle(title: '오늘의 미션', note: '하나만 해도 충분해요'),
           _MissionPanel(children: [
             for (final mission in widget.missionsFor(today))

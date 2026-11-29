@@ -159,6 +159,39 @@ void main() {
     expect(find.textContaining('이 기기·브라우저에만 저장'), findsOneWidget);
   });
 
+  testWidgets('넓은 화면: 탭 줄이 왼쪽에 서고 홈은 두 칸, 미션 화면은 휴대폰 폭으로 뜬다', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    // 내 공간은 왼쪽 칸, 오늘의 미션은 오른쪽 칸.
+    final room = tester.getCenter(find.text('방1'));
+    final missions = tester.getCenter(find.text('하나만 해도 충분해요'));
+    expect(missions.dx, greaterThan(room.dx + 200));
+
+    await tester.tap(find.text(_fixed(DateTime.now()).first.title));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(Scaffold).last).width, 640);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('이 기기·브라우저에만 저장'), findsOneWidget);
+  });
+
+  testWidgets('좁은 화면: 탭 줄은 아래에 있다', (tester) async {
+    _useTallScreen(tester);
+    await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+  });
+
   // 7
   testWidgets('정리 미션: 타이머는 원할 때만, 메모 남기고 했어요로 저장', (tester) async {
     _useTallScreen(tester);
