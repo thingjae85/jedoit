@@ -31,7 +31,7 @@ class FeedCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
             child: Row(
               children: [
-                FriendAvatar(name: item.nickname, index: avatarIndex, size: 34),
+                FriendAvatar(name: item.nickname, index: avatarIndex, size: 34, nicknameNo: item.nicknameNo),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('${item.displayName}${item.isMe ? ' (나)' : ''}',

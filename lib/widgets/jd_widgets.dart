@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/mission_record.dart';
 import '../models/room.dart';
+import '../services/profile_photos.dart';
 import '../theme.dart';
 import 'pixel_ui.dart';
 import 'skin.dart';
@@ -156,17 +157,59 @@ class DayBlob extends StatelessWidget {
   }
 }
 
-/// 이름 첫 글자를 넣은 친구 동그라미.
+/// 이 아래의 친구 동그라미가 어느 방 사람인지 알려 준다. 방마다 프로필 사진이 다를 수 있다.
+class AvatarRoom extends InheritedWidget {
+  const AvatarRoom({super.key, required this.roomId, required super.child});
+
+  final String roomId;
+
+  static String? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AvatarRoom>()?.roomId;
+
+  @override
+  bool updateShouldNotify(AvatarRoom oldWidget) => roomId != oldWidget.roomId;
+}
+
+/// 친구 동그라미. 프로필 사진이 있으면 사진을, 없으면 이름 첫 글자를 넣는다.
+/// 사진은 [roomId](없으면 위의 [AvatarRoom]) 방에서 그 사람이 쓰는 사진이다.
 class FriendAvatar extends StatelessWidget {
-  const FriendAvatar({super.key, required this.name, required this.index, this.ring, this.size = 52});
+  const FriendAvatar({
+    super.key,
+    required this.name,
+    required this.index,
+    this.ring,
+    this.size = 52,
+    this.roomId,
+    this.nicknameNo,
+    this.photoUrl,
+  });
 
   final String name;
   final int index;
   final Color? ring;
   final double size;
+  final String? roomId;
+
+  /// 같은 닉네임을 구분하는 번호. 모르면 같은 닉네임 중 첫 사람의 사진을 쓴다.
+  final int? nicknameNo;
+
+  /// 사진 주소를 직접 줄 때 (마이 탭의 기본 사진처럼 방과 상관없을 때).
+  final String? photoUrl;
 
   @override
   Widget build(BuildContext context) {
+    final photos = ProfilePhotos.instance;
+    final room = roomId ?? AvatarRoom.of(context);
+    if (photoUrl != null || photos == null || room == null) return _circle(photoUrl);
+    return ListenableBuilder(
+      listenable: photos,
+      builder: (context, _) {
+        photos.ensure(room);
+        return _circle(photos.urlFor(room, name, nicknameNo));
+      },
+    );
+  }
+
+  Widget _circle(String? url) {
     final initial = name.isEmpty ? '?' : name.characters.first;
     return Container(
       width: size,
@@ -177,11 +220,30 @@ class FriendAvatar extends StatelessWidget {
       ),
       child: Container(
         alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
         decoration: ShapeDecoration(
           color: JdColors.avatars[index % JdColors.avatars.length],
           shape: PixelBorder(step: size / 14, steps: 2),
         ),
-        child: Text(initial, style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: JdColors.ink)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: Text(initial,
+                  style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: JdColors.ink)),
+            ),
+            if (url != null)
+              Image.network(
+                url,
+                key: ValueKey(url),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                // 사진을 받지 못하면 첫 글자가 그대로 보인다.
+                errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                frameBuilder: (context, child, frame, sync) => sync || frame != null ? child : const SizedBox.shrink(),
+              ),
+          ],
+        ),
       ),
     );
   }

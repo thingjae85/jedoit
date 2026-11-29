@@ -9,11 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 import '../models/room.dart';
 import '../services/chat_service.dart';
+import '../services/profile_photos.dart';
 import '../services/room_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/profile_photo.dart';
 import '../widgets/room_feed.dart';
 import '../widgets/skin.dart';
 import 'chat_screen.dart';
@@ -187,6 +189,8 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       final s = await widget.rooms.summary(widget.roomId);
       final m = await widget.rooms.members(widget.roomId);
+      // 새로 들어온 친구나 바뀐 사진이 있으면 프로필 사진도 다시 불러온다.
+      ProfilePhotos.instance?.ensure(widget.roomId);
       // 내 인증 목록을 못 불러와도 방 화면은 보여 준다.
       var mine = <MyCheckin>[];
       var feed = <FeedItem>[];
@@ -346,12 +350,15 @@ class _RoomScreenState extends State<RoomScreen> {
     final s = _summary;
     setState(() => _unread = 0);
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ChatScreen(
-        chat: _chat,
+      builder: (_) => AvatarRoom(
         roomId: widget.roomId,
-        rooms: widget.rooms,
-        title: s == null ? '챌린지' : '${s.challengeName} 챌린지',
-        members: _members,
+        child: ChatScreen(
+          chat: _chat,
+          roomId: widget.roomId,
+          rooms: widget.rooms,
+          title: s == null ? '챌린지' : '${s.challengeName} 챌린지',
+          members: _members,
+        ),
       ),
     ));
     await _markChatSeen();
@@ -360,7 +367,9 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   Widget build(BuildContext context) {
     final summary = _summary;
-    return Scaffold(
+    return AvatarRoom(
+      roomId: widget.roomId,
+      child: Scaffold(
       appBar: AppBar(
         title: Text(summary == null
             ? '챌린지'
@@ -399,6 +408,7 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             )
           : null,
+      ),
     );
   }
 
@@ -504,7 +514,10 @@ class _RoomScreenState extends State<RoomScreen> {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                FriendAvatar(name: m.nickname, index: i, size: 44),
+                if (m.isMe && ProfilePhotos.instance != null)
+                  _MyRoomAvatar(roomId: widget.roomId, member: m, index: i)
+                else
+                  FriendAvatar(name: m.nickname, index: i, size: 44, roomId: widget.roomId, nicknameNo: m.nicknameNo),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -592,6 +605,48 @@ class _RoomScreenState extends State<RoomScreen> {
 }
 
 /// 방 화면에서 단톡방으로 들어가는 줄.
+/// 참가자 목록의 내 사진. 누르면 이 방에서만 쓸 사진을 고른다.
+class _MyRoomAvatar extends StatelessWidget {
+  const _MyRoomAvatar({required this.roomId, required this.member, required this.index});
+
+  final String roomId;
+  final RoomMember member;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '이 방 프로필 사진 바꾸기',
+      child: InkWell(
+        onTap: () => showRoomPhotoSheet(context, roomId: roomId, nickname: member.nickname),
+        customBorder: const CircleBorder(),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            ExcludeSemantics(
+              child: FriendAvatar(
+                  name: member.nickname, index: index, size: 44, roomId: roomId, nicknameNo: member.nicknameNo),
+            ),
+            Positioned(
+              right: -3,
+              bottom: -3,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: ShapeDecoration(
+                  color: JdColors.cream,
+                  shape: CircleBorder(side: BorderSide(color: JdColors.seam, width: 1.5)),
+                ),
+                child: Icon(Icons.photo_camera_outlined, size: 12, color: JdColors.subtle),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatEntry extends StatelessWidget {
   const _ChatEntry({required this.memberCount, required this.onTap, this.unread = 0});
 
