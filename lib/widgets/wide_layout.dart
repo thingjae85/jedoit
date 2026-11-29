@@ -166,6 +166,19 @@ class ColumnBreak extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(height: gap);
 }
 
+/// 홈 목록에서 두 칸일 때 왼쪽 칸 맨 아래로 옮기는 항목. 한 칸일 때는 제자리에 그대로 있다.
+class LeftColumnItem extends StatelessWidget {
+  const LeftColumnItem({super.key, required this.child, this.gap = 26});
+
+  final Widget child;
+
+  /// 왼쪽 칸으로 옮겼을 때 위 항목과의 간격.
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// 홈 목록. 자리가 [twoColumnWidth] 이상이면 [ColumnBreak]를 기준으로 두 칸으로 나눠 따로 스크롤하고,
 /// 그보다 좁은 넓은 화면(아이패드 세로 등)은 한 칸을 [kPhoneMaxWidth] 폭으로 가운데 둔다.
 class SplitList extends StatelessWidget {
@@ -183,6 +196,7 @@ class SplitList extends StatelessWidget {
         final list = ListView(padding: padding, children: children);
         return c.maxWidth > kPhoneMaxWidth ? ReadableWidth(maxWidth: kPhoneMaxWidth, child: list) : list;
       }
+      final moved = children.sublist(at + 1).whereType<LeftColumnItem>().toList();
       return ReadableWidth(
         maxWidth: 1280,
         child: Row(
@@ -190,14 +204,16 @@ class SplitList extends StatelessWidget {
           children: [
             Expanded(
               flex: 11,
-              child: ListView(
-                  padding: padding.copyWith(left: padding.left + 8, right: 14), children: children.sublist(0, at)),
+              child: ListView(padding: padding.copyWith(left: padding.left + 8, right: 14), children: [
+                ...children.sublist(0, at),
+                for (final w in moved) ...[SizedBox(height: w.gap), w.child],
+              ]),
             ),
             Expanded(
               flex: 9,
               child: ListView(
                   padding: padding.copyWith(left: 14, right: padding.right + 8, top: padding.top + 32),
-                  children: children.sublist(at + 1)),
+                  children: [for (final w in children.sublist(at + 1)) if (w is! LeftColumnItem) w]),
             ),
           ],
         ),

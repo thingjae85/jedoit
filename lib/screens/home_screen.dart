@@ -849,7 +849,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
           ]),
           const SizedBox(height: 26),
-          _WeekStrip(
+          LeftColumnItem(
+            child: _WeekStrip(
             today: today,
             byDay: byDay,
             loadFailed: _loadFailed,
@@ -858,6 +859,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onRetry: _refreshCount,
             onOpenRecords: () => _selectTab(_recordsTab),
             onOpenDay: _openDay,
+            ),
           ),
           const SizedBox(height: 14),
           _LetterRow(onTap: _writeLetter),
