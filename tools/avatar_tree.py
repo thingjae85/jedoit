@@ -19,7 +19,7 @@ for x,y in [(8,20),(15,20),(8,19),(15,19)]: put(x,y,'T')
 put(9,20,'t'); put(14,20,'t')
 put(11,16,'T'); put(12,18,'T')
 # canopy: union of blobs, outline on the union edge
-BL=[(7,8.5,5.0,4.6),(16.5,8.5,5.0,4.6),(11.75,6,6.3,5.0),(11.75,10.5,8.3,4.1)]
+BL=[(6.5,8.5,5.0,4.6),(16.5,8.5,5.0,4.6),(11.5,6,6.3,5.0),(11.5,10.5,8.3,4.1)]
 mask={(x,y) for y in range(N) for x in range(N) if any(((x-cx)/rx)**2+((y-cy)/ry)**2<=1.0 for cx,cy,rx,ry in BL)}
 for x,y in mask:
     edge=any((a,b) not in mask for a,b in [(x+1,y),(x-1,y),(x,y+1),(x,y-1)])
