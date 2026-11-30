@@ -247,78 +247,82 @@ class FriendAvatar extends StatelessWidget {
 }
 
 /// 프로필 사진이 없을 때 보이는 도트 그림. 테마마다 다르다.
-/// 나무: 새싹, 바다: 상어 이빨, 딸기우유: 리본. 한 글자가 한 칸이고 '.'은 빈칸이다.
+/// 나무: 얼굴 달린 새싹, 바다: 이빨 보이는 상어, 딸기우유: 리본. 20×20칸, 한 글자가 한 칸이고 '.'은 빈칸이다.
 const _faceArt = {
   'wood': (
     [
-      '................',
-      '..ddd......ddd..',
-      '.dllld....dllld.',
-      '.dlllldddllllld.',
-      '..dllllsdlllld..',
-      '...ddlds.lldd...',
-      '.....dds.dd.....',
-      '.......s........',
-      '.......s........',
-      '....bbbbbbbb....',
-      '...bbbbbbbbbb...',
-      '..bbbebbbbebbb..',
-      '..bbbbbppbbbbb..',
-      '..bbbbbbbbbbbb..',
-      '...BBBBBBBBBB...',
-      '................',
+      '....................',
+      '..oooo........oooo..',
+      '.oGGGGo......oHHGGo.',
+      'oGHHGGGo....oGGHGGGo',
+      'oGHGGGGGo..oGGGGGGdo',
+      'oGGGGGGddooddGGGGddo',
+      '.oGGGddddoodddGGddo.',
+      '..oddddo.os.oddddo..',
+      '...oooo.oso..oooo...',
+      '........oso.........',
+      '......oooooooo......',
+      '....ooccccccccoo....',
+      '...occCCccccccccco..',
+      '..occCccccccccccco..',
+      '..occcoccccccocccco.',
+      '..occcoccccccoccco..',
+      '..ocppccccccccppco..',
+      '...occccccmmcccco...',
+      '....ooccccccccoo....',
+      '......oooooooo......',
     ],
-    {
-      'd': Color(0xFF4F8A3E), 'l': Color(0xFF8DCB6E), 's': Color(0xFF5E9A50),
-      'b': Color(0xFFB98A63), 'B': Color(0xFF9A6F4C), 'e': Color(0xFF3B2A20), 'p': Color(0xFFE8889E),
-    },
+    {'o': Color(0xFF4B3A2E), 's': Color(0xFF5FA84A), 'G': Color(0xFF8FD16A), 'H': Color(0xFFC8F0A0), 'd': Color(0xFF5FA84A), 'c': Color(0xFFF3D2A8), 'C': Color(0xFFFFF0DC), 'p': Color(0xFFF4A0A8), 'm': Color(0xFFC0566A)},
   ),
   'ocean': (
     [
-      '................',
-      '.......dd.......',
-      '......dbbd......',
-      '.....dbbbbd.....',
-      '...ddbbbbbbdd...',
-      '..dbbbbbbbbbbd..',
-      '.dbbebbbbbbebbd.',
-      '.dbbbbbbbbbbbbd.',
-      '.drrrrrrrrrrrrd.',
-      '.drwrrwrrwrrwrd.',
-      '.dwwwwwwwwwwwwd.',
-      '.dwlwwlwwlwwlwd.',
-      '.dlllllllllllld.',
-      '..dlllllllllld..',
-      '...dddddddddd...',
-      '................',
+      '.........oo.........',
+      '........obbo........',
+      '.......obbbbo.......',
+      '......obbbbbo.......',
+      '....oooobbbbboooo...',
+      '...obbbbbbbbbbbbbo..',
+      '..obbBbbbbbbbbbbbbo.',
+      '.obbBbbbbbbbbbbbbbbo',
+      '.obbbbobbbbbbbobbbbo',
+      '.obbbbobbbbbbbobbbbo',
+      '.obpbbbbbbbbbbbbpbbo',
+      '.oooooooooooooooooo.',
+      '.orwwwwwwwwwwwwwwwro',
+      '.orrwrrwrrwrrwrrwrro',
+      '.orrrrrrppppprrrrrro',
+      '.orrwrrwrrwrrwrrwrro',
+      '.orwwwwwwwwwwwwwwwro',
+      '.oooooooooooooooooo.',
+      '..olllllllllllllll..',
+      '...oooooooooooooo...',
     ],
-    {
-      'd': Color(0xFF3E6A92), 'b': Color(0xFF6F9CC6), 'e': Color(0xFF1E2A38),
-      'r': Color(0xFFD8616E), 'w': Color(0xFFFFFFFF), 'l': Color(0xFFDCEBF5),
-    },
+    {'o': Color(0xFF2F4A6B), 'b': Color(0xFF6F9FD6), 'B': Color(0xFFA9CDF2), 'r': Color(0xFF9B3048), 'w': Color(0xFFFFFFFF), 'p': Color(0xFFF2A0B4), 'l': Color(0xFFE3F0FB), 'L': Color(0xFFFFFFFF)},
   ),
   'bunny': (
     [
-      '................',
-      '................',
-      '................',
-      '.pp..........pp.',
-      '.pLpp......ppLp.',
-      '.pLLLp....pLLLp.',
-      '.pLLLLpppPLLLLp.',
-      '.pLLLLpkkpLLLLp.',
-      '.pLLLLpkkpLLLLp.',
-      '.pLLLLppppLLLLp.',
-      '.pLLLp.pp.pLLLp.',
-      '.pLpp..pp..ppLp.',
-      '.pp...pppp...pp.',
-      '.....pp..pp.....',
-      '....pp....pp....',
-      '................',
+      '....................',
+      '....................',
+      '.ooo............ooo.',
+      'oRRRoo........ooRRRo',
+      'oRHHRRoo....ooRRHHRo',
+      'oRHRRRRRooooRRRRRHRo',
+      'oRRRRRRRokkoRRRRRRRo',
+      'oRRRRRRrokkorRRRRRRo',
+      'oRRRRRrrokkorrRRRRRo',
+      'oRRRrrrrokkorrrrRRRo',
+      'oRrrrrroooooorrrrrRo',
+      '.oooooo.oRRo.oooooo.',
+      '.......oRrrRo.......',
+      '......oRroorRo......',
+      '.....oRro..orRo.....',
+      '.....oro....oro.....',
+      '......o......o......',
+      '....................',
+      '....................',
+      '....................',
     ],
-    {
-      'p': Color(0xFFD9466F), 'P': Color(0xFFD9466F), 'L': Color(0xFFF7A1B8), 'k': Color(0xFFB8304F),
-    },
+    {'o': Color(0xFF6B2A40), 'R': Color(0xFFF07A9C), 'H': Color(0xFFFFD3E0), 'r': Color(0xFFC9466C), 'k': Color(0xFFB8304F), 'K': Color(0xFFF7A1B8)},
   ),
 };
 
@@ -327,24 +331,24 @@ const _faceArt = {
 const _faceVariants = {
   'wood': [
     <String, Color>{},
-    {'d': Color(0xFFB8860B), 'l': Color(0xFFF2C94C)}, // 노란 잎
-    {'d': Color(0xFFC0566E), 'l': Color(0xFFF4A3B5)}, // 분홍 잎
-    {'d': Color(0xFF2F7F86), 'l': Color(0xFF7FCFD4)}, // 청록 잎
-    {'d': Color(0xFFC2622D), 'l': Color(0xFFF2A065)}, // 단풍 잎
+    {'G': Color(0xFFF2C94C), 'H': Color(0xFFFFEDB0), 'd': Color(0xFFC99A2E)}, // 노란 잎
+    {'G': Color(0xFFF4A3B5), 'H': Color(0xFFFFD9E2), 'd': Color(0xFFD1708A)}, // 분홍 잎
+    {'G': Color(0xFF7FCFD4), 'H': Color(0xFFC9F1F2), 'd': Color(0xFF3F9AA2)}, // 청록 잎
+    {'G': Color(0xFFF2A065), 'H': Color(0xFFFFD6B0), 'd': Color(0xFFCC6A32)}, // 단풍 잎
   ],
   'ocean': [
     <String, Color>{},
-    {'d': Color(0xFF55606B), 'b': Color(0xFF9AA6B2)}, // 회색 상어
-    {'d': Color(0xFF6A4E97), 'b': Color(0xFFA98BD6)}, // 보라 상어
-    {'d': Color(0xFF2E7C74), 'b': Color(0xFF6CC3B5)}, // 청록 상어
-    {'d': Color(0xFFB4506A), 'b': Color(0xFFF09AB0)}, // 분홍 상어
+    {'b': Color(0xFFA3AEB9), 'B': Color(0xFFD6DDE4)}, // 회색 상어
+    {'b': Color(0xFFA98BD6), 'B': Color(0xFFD9CBF2)}, // 보라 상어
+    {'b': Color(0xFF6CC3B5), 'B': Color(0xFFB9EBE2)}, // 청록 상어
+    {'b': Color(0xFFF09AB0), 'B': Color(0xFFFFD3DE)}, // 분홍 상어
   ],
   'bunny': [
     <String, Color>{},
-    {'p': Color(0xFF8E5BC8), 'L': Color(0xFFC9A8F0), 'k': Color(0xFF6C3FA3)}, // 보라 리본
-    {'p': Color(0xFF3F86C9), 'L': Color(0xFF9CC9F2), 'k': Color(0xFF2C639A)}, // 파란 리본
-    {'p': Color(0xFFD99A1E), 'L': Color(0xFFF6D57A), 'k': Color(0xFFB07812)}, // 노란 리본
-    {'p': Color(0xFF3E9A6A), 'L': Color(0xFF9ADBB6), 'k': Color(0xFF2B7550)}, // 초록 리본
+    {'R': Color(0xFFB58BE6), 'H': Color(0xFFE6D6FA), 'r': Color(0xFF8A5CC4), 'k': Color(0xFF6C3FA3)}, // 보라 리본
+    {'R': Color(0xFF7FB2E8), 'H': Color(0xFFD3E6FA), 'r': Color(0xFF4F86C4), 'k': Color(0xFF2C639A)}, // 파란 리본
+    {'R': Color(0xFFF2C14E), 'H': Color(0xFFFFEBB5), 'r': Color(0xFFCF9622), 'k': Color(0xFFB07812)}, // 노란 리본
+    {'R': Color(0xFF7FCF9E), 'H': Color(0xFFCFF2DD), 'r': Color(0xFF479C6A), 'k': Color(0xFF2B7550)}, // 초록 리본
   ],
 };
 
@@ -360,10 +364,11 @@ class _DefaultFacePainter extends CustomPainter {
     final (rows, base) = _faceArt[key]!;
     final variants = _faceVariants[key]!;
     final colors = {...base, ...variants[index % variants.length]};
-    // 동그라미 안쪽 70%에 그린다. 칸 크기를 정수 픽셀에 가깝게 맞춰 도트가 또렷하게 보이게 한다.
-    final cell = (size.shortestSide * 0.7 / rows.length);
+    // 동그라미 안쪽 75% 정도에 그린다. 칸 크기를 정수 픽셀에 가깝게 맞춰 도트가 또렷하게 보이게 한다.
+    final raw = size.shortestSide * 0.75 / rows.length;
+    final cell = raw < 0.5 ? raw : (raw * 2).roundToDouble() / 2;
     final art = cell * rows.length;
-    final origin = Offset((size.width - art) / 2, (size.height - art) / 2);
+    final origin = Offset(((size.width - art) / 2 * 2).roundToDouble() / 2, ((size.height - art) / 2 * 2).roundToDouble() / 2);
     final paint = Paint()..isAntiAlias = false;
     for (var y = 0; y < rows.length; y++) {
       final row = rows[y];
@@ -371,7 +376,7 @@ class _DefaultFacePainter extends CustomPainter {
         final c = colors[row[x]];
         if (c == null) continue;
         paint.color = c;
-        canvas.drawRect(Rect.fromLTWH(origin.dx + x * cell, origin.dy + y * cell, cell + 0.5, cell + 0.5), paint);
+        canvas.drawRect(Rect.fromLTWH(origin.dx + x * cell, origin.dy + y * cell, cell, cell), paint);
       }
     }
   }
