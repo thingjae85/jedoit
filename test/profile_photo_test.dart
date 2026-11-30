@@ -165,9 +165,10 @@ void main() {
     expect(backend.calls.last, 'room-1:null');
   });
 
-  testWidgets('서버가 없으면 친구 동그라미는 첫 글자만 보여 준다', (tester) async {
+  testWidgets('서버가 없으면 친구 동그라미는 기본 사람 그림만 보여 준다', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: FriendAvatar(name: '철수', index: 0, roomId: 'a')));
-    expect(find.text('철'), findsOneWidget);
+    expect(find.text('철'), findsNothing);
+    expect(find.descendant(of: find.byType(FriendAvatar), matching: find.byType(CustomPaint)), findsOneWidget);
     expect(find.byType(Image), findsNothing);
   });
 }

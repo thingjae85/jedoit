@@ -210,7 +210,6 @@ class FriendAvatar extends StatelessWidget {
   }
 
   Widget _circle(String? url) {
-    final initial = name.isEmpty ? '?' : name.characters.first;
     return Container(
       width: size,
       height: size,
@@ -228,10 +227,8 @@ class FriendAvatar extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Center(
-              child: Text(initial,
-                  style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: JdColors.ink)),
-            ),
+            // 사진이 없으면 테마마다 다른 기본 사람 그림.
+            CustomPaint(painter: _DefaultFacePainter(JdColors.skin.name)),
             if (url != null)
               Image(
                 image: ProfilePhotos.imageFor(url),
@@ -247,6 +244,109 @@ class FriendAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 프로필 사진이 없을 때의 사람 모양 그림. 테마마다 꾸밈이 다르다.
+/// 나무: 머리에 새싹, 바다: 상어 모자, 딸기우유: 토끼 귀와 리본.
+class _DefaultFacePainter extends CustomPainter {
+  const _DefaultFacePainter(this.skin);
+
+  final String skin;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final body = Paint()..color = switch (skin) {
+      'ocean' => const Color(0xFF7FA6C9),
+      'bunny' => const Color(0xFFF2A7BE),
+      _ => const Color(0xFFC9A27E),
+    };
+    final head = Offset(w / 2, h * 0.42);
+    final r = w * 0.19;
+
+    // 테마 꾸밈 (머리 뒤쪽)
+    if (skin == 'bunny') {
+      final ear = Paint()..color = const Color(0xFFFFFFFF);
+      final inner = Paint()..color = const Color(0xFFF7C6D5);
+      for (final dx in [-0.42, 0.42]) {
+        final c = Offset(head.dx + r * dx * 1.6, head.dy - r * 1.55);
+        canvas.drawOval(Rect.fromCenter(center: c, width: r * 0.75, height: r * 1.7), ear);
+        canvas.drawOval(Rect.fromCenter(center: c, width: r * 0.35, height: r * 1.2), inner);
+      }
+    } else if (skin == 'ocean') {
+      // 상어 모자: 머리를 감싸는 후드와 위쪽 지느러미
+      final hood = Paint()..color = const Color(0xFF5E87AE);
+      canvas.drawPath(
+          Path()
+            ..moveTo(head.dx - r * 0.35, head.dy - r * 0.9)
+            ..lineTo(head.dx + r * 0.15, head.dy - r * 1.9)
+            ..lineTo(head.dx + r * 0.55, head.dy - r * 0.85)
+            ..close(),
+          hood);
+      canvas.drawCircle(head, r * 1.25, hood);
+    }
+
+    // 몸과 머리
+    canvas.drawPath(
+        Path()
+          ..moveTo(w * 0.14, h * 1.02)
+          ..quadraticBezierTo(w * 0.16, h * 0.66, w / 2, h * 0.66)
+          ..quadraticBezierTo(w * 0.84, h * 0.66, w * 0.86, h * 1.02)
+          ..close(),
+        body);
+    canvas.drawCircle(head, r, Paint()..color = const Color(0xFFFFE9D6));
+
+    if (skin == 'ocean') {
+      // 후드 앞쪽 이빨
+      final tooth = Paint()..color = const Color(0xFFFFFFFF);
+      for (var i = 0; i < 4; i++) {
+        final x = head.dx - r * 0.75 + i * r * 0.5;
+        canvas.drawPath(
+            Path()
+              ..moveTo(x, head.dy - r * 0.95)
+              ..lineTo(x + r * 0.5, head.dy - r * 0.95)
+              ..lineTo(x + r * 0.25, head.dy - r * 0.6)
+              ..close(),
+            tooth);
+      }
+    } else if (skin == 'bunny') {
+      // 리본
+      final bow = Paint()..color = const Color(0xFFE8668C);
+      final c = Offset(head.dx + r * 0.75, head.dy - r * 0.8);
+      canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy)
+            ..lineTo(c.dx - r * 0.5, c.dy - r * 0.3)
+            ..lineTo(c.dx - r * 0.5, c.dy + r * 0.3)
+            ..close()
+            ..moveTo(c.dx, c.dy)
+            ..lineTo(c.dx + r * 0.5, c.dy - r * 0.3)
+            ..lineTo(c.dx + r * 0.5, c.dy + r * 0.3)
+            ..close(),
+          bow);
+      canvas.drawCircle(c, r * 0.14, bow);
+    } else {
+      // 새싹
+      final leaf = Paint()..color = const Color(0xFF7DB46C);
+      final stem = Paint()
+        ..color = const Color(0xFF5E9A50)
+        ..strokeWidth = w * 0.025
+        ..style = PaintingStyle.stroke;
+      final top = Offset(head.dx, head.dy - r * 1.05);
+      canvas.drawLine(top, Offset(top.dx, top.dy - r * 0.5), stem);
+      canvas.drawOval(Rect.fromCenter(center: Offset(top.dx - r * 0.3, top.dy - r * 0.6), width: r * 0.6, height: r * 0.32), leaf);
+      canvas.drawOval(Rect.fromCenter(center: Offset(top.dx + r * 0.3, top.dy - r * 0.7), width: r * 0.6, height: r * 0.32), leaf);
+    }
+
+    // 눈
+    final eye = Paint()..color = const Color(0xFF4A3B33);
+    canvas.drawCircle(Offset(head.dx - r * 0.38, head.dy + r * 0.05), r * 0.12, eye);
+    canvas.drawCircle(Offset(head.dx + r * 0.38, head.dy + r * 0.05), r * 0.12, eye);
+  }
+
+  @override
+  bool shouldRepaint(_DefaultFacePainter oldDelegate) => oldDelegate.skin != skin;
 }
 
 /// 공동 책상 요소 칸. 정리된 요소만큼 채운다.
