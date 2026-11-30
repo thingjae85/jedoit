@@ -80,3 +80,21 @@ List<int>? photoPixels(String base64Photo, {int size = 8}) {
     return null;
   }
 }
+
+/// 프로필 사진: 가운데를 정사각형으로 잘라 [profilePhotoSize]px JPEG로. 보통 10~20KB.
+/// 원본 EXIF·GPS는 남기지 않는다.
+const profilePhotoSize = 192;
+
+Uint8List prepareProfilePhoto(Uint8List original) {
+  if (original.length > maxInputBytes) {
+    throw PhotoException('10MB 이하 사진만 올릴 수 있어요.');
+  }
+  final decoded = img.decodeImage(original);
+  if (decoded == null) {
+    throw PhotoException('JPEG·PNG·WebP 사진만 올릴 수 있어요.');
+  }
+  final square = img.copyResizeCropSquare(img.bakeOrientation(decoded),
+      size: profilePhotoSize, interpolation: img.Interpolation.average);
+  square.exif = img.ExifData();
+  return img.encodeJpg(square, quality: 80);
+}
