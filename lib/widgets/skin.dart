@@ -40,22 +40,141 @@ abstract final class SeaArt {
   static const weed = Color(0xFF3E9A6A);
   static const weedDeep = Color(0xFF2C7550);
 
-  static const sharkPalette = {'m': blue, 'd': blueDeep, 'l': blueLight, 'e': Color(0xFF141824)};
+  static const sharkPalette = {
+    'o': Color(0xFF5068A8),
+    'm': Color(0xFF6892E0),
+    'l': Color(0xFF96BBF6),
+    'w': Color(0xFFFBFBFE),
+    'd': Color(0xFF4F70B8),
+    'k': Color(0xFF202442),
+  };
 
-  /// 오른쪽을 보고 헤엄치는 상어 옆모습.
-  static const shark = [
-    '...............dd...........',
-    '...............dmm..........',
-    '..dd...........dmmm.........',
-    '..dmm.........dmmmmmmmmm....',
-    '...dmm....mmmmmmmmmmmmmmmm..',
-    '...dmmm.mmmmmmmmmmmmmmmmmmm.',
-    '....dmmmmmmmmmdmdmmmmmmmmemm',
-    '....dmmmmmmmmmdmdmmmmmmmmmmm',
-    '...dmm.dmmmmmmmmmmmmlllllldd',
-    '..dmm...ddmmmmmmmmllllllldd.',
-    '..dd.......dddddmmmm.dddd...',
-    '.................ddm........',
+  /// 오른쪽을 보고 헤엄치는 상어 옆모습 4장면. 꼬리 끝이 접혔다 펴지고 가슴지느러미가 오르내린다.
+  static const sharkFrames = [
+  [
+    '............................................',
+    '....................ooooo...................',
+    '...................ommmmmoo.................',
+    '...................ommmmmmmo................',
+    '...................ommmmmmmmo...............',
+    '...................ommmmmmmmmo..............',
+    '...................ommmmmmmmddoooooo........',
+    '.oooo..............ommmmmmmmmmmmmmmmoo......',
+    'ommmmoo..........oommmmmmmmmmmmmmmmmmmo.....',
+    'ommmmmmo.......oommmmmmmmmmmmmmmmmmmmmmoo...',
+    'ommmmmmmo....oommmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    'ommmmmmmmo..ommmmmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    '.ommmmmmmmoommmmmmmmmmmmmmkkmmmmmmmmmmmkkmo.',
+    '.ommmmmmmmmmmmmmmmmmmmmmmmkkmmmmmmmmmmmkkmmo',
+    '.ommmmmmmmmmmmmmmommommmmmkkmmmmmmmmmmmkkmmo',
+    '...ommmmmmmmmmmmommommmmmmkkmmmwwwwwwwmkkmmo',
+    '...ommmmmmmmmmmmommommmmmmmmmwwwwwwwwwwmmmmo',
+    '..ommmmmlmmmmmmmmommommmmmwwwwwwwwwwwwwwwwwo',
+    '.ommmmmmllmmmmmmmmmmmmmmmwwwwwwwwwwwwwwwwwwo',
+    '.ommmmmmllllmmmmmmmmmmmmwwwwwowwwwwwwwwowwmo',
+    'ommmmmmmloollllmmmmmmmmmwwwwwwooooooooowwwo.',
+    'ommmmmmmo..oolllllllllllowwwwwwwwwwwwwwwwo..',
+    'ommmmmoo.....ollllllllllowwwwwwwwwwwwwwmo...',
+    '.ooooo........olllllllllowwwwwwwwwwwwmmmo...',
+    '...............ollllllllowwwwwwwwwwwolllo...',
+    '................ollllllooooooooooooollllo...',
+    '.................oooooo............ollllo...',
+    '....................................oooo....',
+    '............................................',
+  ],
+  [
+    '....................ooooo...................',
+    '...................ommmmmoo.................',
+    '...................ommmmmmmo................',
+    '...................ommmmmmmmo...............',
+    '...................ommmmmmmmmo..............',
+    '...................ommmmmmmmddoooooo........',
+    '..ooo..............ommmmmmmmmmmmmmmmoo......',
+    '.ommmoo..........oommmmmmmmmmmmmmmmmmmo.....',
+    '.ommmmmo.......oommmmmmmmmmmmmmmmmmmmmmoo...',
+    '.ommmmmmo....oommmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    '.ommmmmmmo..ommmmmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    '..ommmmmmmoommmmmmmmmmmmmmkkmmmmmmmmmmmkkmo.',
+    '..ommmmmmmmmmmmmmmmmmmmmmmkkmmmmmmmmmmmkkmmo',
+    '..ommmmmmmmmmmmmmommommmmmkkmmmmmmmmmmmkkmmo',
+    '....ommmmmmmmmmmommommmmmmkkmmmwwwwwwwmkkmmo',
+    '....ommmmmmmmmmmommommmmmmmmmwwwwwwwwwwmmmmo',
+    '...ommmmlmmmmmmmmommommmmmwwwwwwwwwwwwwwwwwo',
+    '..ommmmmllmmmmmmmmmmmmmmmwwwwwwwwwwwwwwwwwwo',
+    '..ommmmmllllmmmmmmmmmmmmwwwwwowwwwwwwwwowwmo',
+    '.ommmmmmloollllmmmmmmmmmwwwwwwooooooooowwwo.',
+    '.ommmmmmo..oolllllllllllowwwwwwwwwwwwwwwwo..',
+    '.ommmmoo.....ollllllllllowwwwwwwwwwwwwwmo...',
+    '..oooo........olllllllllowwwwwwwwwwwwmmmo...',
+    '...............ollllllllowwwwwwwwwwwolllo...',
+    '................ollllllooooooooooooollllo...',
+    '.................oooooo............ollllo...',
+    '....................................oooo....',
+    '............................................',
+    '............................................',
+  ],
+  [
+    '............................................',
+    '....................ooooo...................',
+    '...................ommmmmoo.................',
+    '...................ommmmmmmo................',
+    '...................ommmmmmmmo...............',
+    '...................ommmmmmmmmo..............',
+    '...................ommmmmmmmddoooooo........',
+    '.oooo..............ommmmmmmmmmmmmmmmoo......',
+    'ommmmoo..........oommmmmmmmmmmmmmmmmmmo.....',
+    'ommmmmmo.......oommmmmmmmmmmmmmmmmmmmmmoo...',
+    'ommmmmmmo....oommmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    'ommmmmmmmo..ommmmmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    '.ommmmmmmmoommmmmmmmmmmmmmkkmmmmmmmmmmmkkmo.',
+    '.ommmmmmmmmmmmmmmmmmmmmmmmkkmmmmmmmmmmmkkmmo',
+    '.ommmmmmmmmmmmmmmommommmmmkkmmmmmmmmmmmkkmmo',
+    '...ommmmmmmmmmmmommommmmmmkkmmmwwwwwwwmkkmmo',
+    '...ommmmmmmmmmmmommommmmmmmmmwwwwwwwwwwmmmmo',
+    '..ommmmmlmmmmmmmmommommmmmwwwwwwwwwwwwwwwwwo',
+    '.ommmmmmllmmmmmmmmmmmmmmmwwwwwwwwwwwwwwwwwwo',
+    '.ommmmmmllllmmmmmmmmmmmmwwwwwowwwwwwwwwowwmo',
+    'ommmmmmmloollllmmmmmmmmmwwwwwwooooooooowwwo.',
+    'ommmmmmmo..oolllllllllllowwwwwwwwwwwwwwwwo..',
+    'ommmmmoo.....ollllllllllowwwwwwwwwwwwwwmo...',
+    '.ooooo........olllllllllowwwwwwwwwwwwmmmo...',
+    '...............ollllllllowwwwwwwwwwwolllo...',
+    '...............olllllllloooooooooooollllo...',
+    '................olllllloo..........ollllo...',
+    '.................oooooo.............oooo....',
+    '............................................',
+  ],
+  [
+    '............................................',
+    '............................................',
+    '....................ooooo...................',
+    '...................ommmmmoo.................',
+    '...................ommmmmmmo................',
+    '...................ommmmmmmmo...............',
+    '...................ommmmmmmmmo..............',
+    '...................ommmmmmmmddoooooo........',
+    '..ooo..............ommmmmmmmmmmmmmmmoo......',
+    '.ommmoo..........oommmmmmmmmmmmmmmmmmmo.....',
+    '.ommmmmo.......oommmmmmmmmmmmmmmmmmmmmmoo...',
+    '.ommmmmmo....oommmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    '.ommmmmmmo..ommmmmmmmmmmmmmmmmmmmmmmmmmmmo..',
+    '..ommmmmmmoommmmmmmmmmmmmmkkmmmmmmmmmmmkkmo.',
+    '..ommmmmmmmmmmmmmmmmmmmmmmkkmmmmmmmmmmmkkmmo',
+    '..ommmmmmmmmmmmmmommommmmmkkmmmmmmmmmmmkkmmo',
+    '....ommmmmmmmmmmommommmmmmkkmmmwwwwwwwmkkmmo',
+    '....ommmmmmmmmmmommommmmmmmmmwwwwwwwwwwmmmmo',
+    '...ommmmlmmmmmmmmommommmmmwwwwwwwwwwwwwwwwwo',
+    '..ommmmmllmmmmmmmmmmmmmmmwwwwwwwwwwwwwwwwwwo',
+    '..ommmmmllllmmmmmmmmmmmmwwwwwowwwwwwwwwowwmo',
+    '.ommmmmmloollllmmmmmmmmmwwwwwwooooooooowwwo.',
+    '.ommmmmmo..oolllllllllllowwwwwwwwwwwwwwwwo..',
+    '.ommmmoo.....ollllllllllowwwwwwwwwwwwwwmo...',
+    '..oooo........olllllllllowwwwwwwwwwwwmmmo...',
+    '...............ollllllllowwwwwwwwwwwolllo...',
+    '...............olllllllloooooooooooollllo...',
+    '................olllllloo..........ollllo...',
+    '.................oooooo.............oooo....',
+  ],
   ];
 
   /// 물 위로 나온 등지느러미.
@@ -92,11 +211,14 @@ abstract final class SeaArt {
 
 /// 상어 옆모습.
 class SeaShark extends StatelessWidget {
-  const SeaShark({super.key, this.size = 24});
+  const SeaShark({super.key, this.size = 24, this.frame = 0});
   final double size;
 
+  /// 헤엄 장면 번호. [SeaArt.sharkFrames] 개수로 나눈 나머지를 쓴다.
+  final int frame;
+
   @override
-  Widget build(BuildContext context) => PixelGlyph(rows: SeaArt.shark, palette: SeaArt.sharkPalette, size: size);
+  Widget build(BuildContext context) => PixelGlyph(rows: SeaArt.sharkFrames[frame % SeaArt.sharkFrames.length], palette: SeaArt.sharkPalette, size: size);
 }
 
 /// 인증 완료 물고기 도장.
@@ -295,8 +417,8 @@ class _SeaTankState extends State<SeaTank> with SingleTickerProviderStateMixin, 
                 final t = phase.value;
                 final inner = Size(widget.size.width - 4, widget.size.height - 4);
                 final surfaceY = inner.height - 10 - (inner.height - 22) * v;
-                final sharkW = widget.sharkWidth ?? inner.width * 0.47;
-                final sharkH = sharkW * SeaArt.shark.length / SeaArt.shark.first.length;
+                final sharkW = widget.sharkWidth ?? inner.width * 0.34;
+                final sharkH = sharkW * SeaArt.sharkFrames.first.length / SeaArt.sharkFrames.first.first.length;
                 // 물마루 아래부터 모래 위까지가 상어가 들어갈 만큼 깊을 때만 상어를 띄운다.
                 final depth = inner.height - 10 - surfaceY - 6;
                 final roomy = depth >= sharkH + 4;
@@ -309,7 +431,12 @@ class _SeaTankState extends State<SeaTank> with SingleTickerProviderStateMixin, 
                       Positioned(
                         left: (inner.width - sharkW) / 2,
                         top: sharkTop,
-                        child: ExcludeSemantics(child: RepaintBoundary(child: SeaShark(size: sharkH))),
+                        child: ExcludeSemantics(
+                          child: RepaintBoundary(
+                            // 물결 한 바퀴(4초)에 헤엄 장면 24번: 장면 하나가 약 0.17초.
+                            child: SeaShark(size: sharkH, frame: (t / (2 * math.pi) * 24).floor()),
+                          ),
+                        ),
                       ),
                     if (widget.label.isNotEmpty)
                       Positioned(
@@ -647,7 +774,7 @@ class SeaEmptyArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const SeaTank(value: 0.78, label: '', size: Size(132, 92), sharkWidth: 64, decorative: true);
+      const SeaTank(value: 0.78, label: '', size: Size(132, 92), sharkWidth: 46, decorative: true);
 }
 
 /// 판 아래쪽에 까는 얕은 물 띠. 상어가 지나간다.
@@ -661,7 +788,7 @@ class SeaStrip extends StatelessWidget {
           value: 1,
           label: '',
           size: Size(c.maxWidth, height),
-          sharkWidth: 34,
+          sharkWidth: 24,
           decorative: true,
         ),
       );
