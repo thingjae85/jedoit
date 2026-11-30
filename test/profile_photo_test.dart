@@ -165,10 +165,10 @@ void main() {
     expect(backend.calls.last, 'room-1:null');
   });
 
-  testWidgets('서버가 없으면 기본 도트 타일만 보여 준다', (tester) async {
+  testWidgets('서버가 없으면 기본 도트 그림만 보여 준다', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: FriendAvatar(name: '철수', index: 0, roomId: 'a')));
     expect(find.text('철'), findsNothing);
     final face = tester.widget<Image>(find.descendant(of: find.byType(FriendAvatar), matching: find.byType(Image)));
-    expect((face.image as AssetImage).assetName, 'assets/avatars/tile_wood_0.png');
+    expect((face.image as AssetImage).assetName, 'assets/avatars/tree_0.png');
   });
 }

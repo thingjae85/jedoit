@@ -169,7 +169,7 @@ class AvatarRoom extends InheritedWidget {
   bool updateShouldNotify(AvatarRoom oldWidget) => roomId != oldWidget.roomId;
 }
 
-/// 친구 프로필. 프로필 사진이 있으면 사진을, 없으면 테마별 기본 도트 타일을 넣는다.
+/// 친구 프로필. 프로필 사진이 있으면 사진을, 없으면 테마별 기본 도트 그림을 넣는다.
 /// 사진은 [roomId](없으면 위의 [AvatarRoom]) 방에서 그 사람이 쓰는 사진이다.
 class FriendAvatar extends StatelessWidget {
   const FriendAvatar({
@@ -221,50 +221,82 @@ class FriendAvatar extends StatelessWidget {
 
   Widget _circle(String? url) {
     final skin = JdColors.skin.name;
-    if (url == null) {
-      return SizedBox(
+    if (_tileTheme(skin)) {
+      if (url == null) {
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Image.asset(
+            defaultAvatarAsset(skin, index),
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+          ),
+        );
+      }
+      // 사진도 기본 타일과 같은 도트 네모 테두리에 넣는다.
+      final px = size / 36;
+      final shape = PixelBorder(
+        step: px * 1.5,
+        steps: 3,
+        side: BorderSide(color: ring ?? _tileEdge(skin), width: px.clamp(1.5, 3)),
+      );
+      return Container(
         width: size,
         height: size,
-        child: Image.asset(
-          defaultAvatarAsset(skin, index),
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (context, error, stack) => const SizedBox.shrink(),
-        ),
+        clipBehavior: Clip.antiAlias,
+        foregroundDecoration: ShapeDecoration(shape: shape),
+        decoration: ShapeDecoration(color: JdColors.avatars[index % JdColors.avatars.length], shape: shape),
+        child: _photo(url),
       );
     }
-    // 사진도 기본 타일과 같은 도트 네모 테두리에 넣는다.
-    final px = size / 36;
-    final shape = PixelBorder(
-      step: px * 1.5,
-      steps: 3,
-      side: BorderSide(color: ring ?? _tileEdge(skin), width: px.clamp(1.5, 3)),
-    );
+    // 나무 테마: 동그라미. 사진이 없으면 나무 도트를 반 픽셀 단위 배율로 또렷하게 키운다.
+    final tree = ((size - 6) * 0.8 / 24 * 2).roundToDouble().clamp(1, 99) / 2 * 24;
     return Container(
       width: size,
       height: size,
-      clipBehavior: Clip.antiAlias,
-      foregroundDecoration: ShapeDecoration(shape: shape),
-      decoration: ShapeDecoration(color: JdColors.avatars[index % JdColors.avatars.length], shape: shape),
-      child: _photo(url),
+      padding: const EdgeInsets.all(3),
+      decoration: ShapeDecoration(
+        shape: CircleBorder(side: BorderSide(color: ring ?? JdColors.seam, width: 2)),
+      ),
+      child: Container(
+        alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
+        decoration: ShapeDecoration(
+          color: JdColors.avatars[index % JdColors.avatars.length],
+          shape: const CircleBorder(),
+        ),
+        child: url != null
+            ? SizedBox.expand(child: _photo(url))
+            : Image.asset(
+                defaultAvatarAsset(skin, index),
+                width: tree,
+                height: tree,
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.none,
+                errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+              ),
+      ),
     );
   }
 }
 
-/// 프로필 사진이 없을 때 보이는 기본 도트 타일. 테마마다 그림이 다르고, 참가자 순서마다 배경색이 다르다.
-/// 나무: 곰, 바다: 상어, 딸기우유: 토끼가 아래에서 빼꼼 내다본다.
+/// 프로필 사진이 없을 때 보이는 기본 도트 그림. 참가자 순서마다 색이 다르다.
+/// 바다·딸기우유: 상어·토끼가 아래에서 빼꼼 내다보는 네모 타일(사진도 네모 테두리).
+/// 나무: 얼굴 있는 나무를 동그라미 안에 (사진도 동그라미).
 const defaultAvatarCount = 4;
 
+bool _tileTheme(String skin) => skin == 'ocean' || skin == 'bunny';
+
 String defaultAvatarAsset(String skin, int index) {
-  final theme = const {'ocean', 'bunny'}.contains(skin) ? skin : 'wood';
-  return 'assets/avatars/tile_${theme}_${index % defaultAvatarCount}.png';
+  final i = index % defaultAvatarCount;
+  return _tileTheme(skin) ? 'assets/avatars/tile_${skin}_$i.png' : 'assets/avatars/tree_$i.png';
 }
 
 /// 타일 테두리 색. 사진도 같은 테두리에 넣는다.
 Color _tileEdge(String skin) => switch (skin) {
       'bunny' => const Color(0xFFB96D89),
-      'ocean' => const Color(0xFF46578B),
-      _ => const Color(0xFF8A5A3C),
+      _ => const Color(0xFF46578B),
     };
 
 /// 공동 책상 요소 칸. 정리된 요소만큼 채운다.
