@@ -34,6 +34,7 @@ flutter:
     - assets/space/furniture/
     - assets/space/decor/
     - assets/space/surface/
+    - assets/avatars/
   fonts:
     # 페이퍼로지 (SIL OFL 1.1, assets/fonts/Paperlogy-OFL.md). 앱에서 쓰는 굵기(400~800)만 넣었다.
     # 원본에서 그림이 빈 한글 8,392자는 tools/fonts/strip_empty_glyphs.py로 목록에서 뺐다.

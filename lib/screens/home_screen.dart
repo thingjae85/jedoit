@@ -13,6 +13,7 @@ import '../models/space.dart';
 import '../models/space_art.dart';
 import '../services/account_service.dart';
 import '../services/draft_store.dart';
+import '../services/profile_photos.dart';
 import '../services/room_service.dart';
 import '../services/record_repository.dart';
 import '../services/space_store.dart';
@@ -21,6 +22,7 @@ import '../utils/format.dart';
 import '../utils/photo.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/profile_photo.dart';
 import '../widgets/skin.dart';
 import '../widgets/space_view.dart';
 import 'decor_screen.dart';
@@ -1762,7 +1764,7 @@ class _ChallengeCard extends StatelessWidget {
                     ],
                     if (r != null && members.isNotEmpty) ...[
                       const SizedBox(height: 10),
-                      _MemberLine(members: members),
+                      _MemberLine(members: members, roomId: r.id),
                     ],
                   ],
                 ),
@@ -1779,9 +1781,10 @@ class _ChallengeCard extends StatelessWidget {
 
 /// 챌린지 카드 아래 함께하는 사람 줄: 작은 얼굴과 "철수와 함께".
 class _MemberLine extends StatelessWidget {
-  const _MemberLine({required this.members});
+  const _MemberLine({required this.members, required this.roomId});
 
   final List<RoomMember> members;
+  final String roomId;
 
   @override
   Widget build(BuildContext context) {
@@ -1796,7 +1799,7 @@ class _MemberLine extends StatelessWidget {
         for (final (i, m) in members.take(4).indexed)
           Padding(
             padding: const EdgeInsets.only(right: 4),
-            child: ExcludeSemantics(child: FriendAvatar(name: m.nickname, index: i, size: 26)),
+            child: ExcludeSemantics(child: FriendAvatar(name: m.nickname, index: i, size: 26, roomId: roomId, nicknameNo: m.nicknameNo)),
           ),
         const SizedBox(width: 4),
         Expanded(
@@ -1847,6 +1850,16 @@ class _MyPage extends StatelessWidget {
               listenable: account,
               builder: (context, _) => _AccountCard(
                   account: account, onSignIn: onSignIn, onDelete: onDelete),
+            ),
+          if (account != null && ProfilePhotos.instance != null)
+            ListenableBuilder(
+              listenable: account,
+              builder: (context, _) => account.signedIn
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: ProfilePhotoCard(photos: ProfilePhotos.instance!),
+                    )
+                  : const SizedBox.shrink(),
             ),
           if (buildLabel.isNotEmpty) ...[
             const SizedBox(height: 24),

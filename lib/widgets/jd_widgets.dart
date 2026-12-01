@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/mission_record.dart';
 import '../models/room.dart';
+import '../services/profile_photos.dart';
 import '../theme.dart';
 import 'pixel_ui.dart';
 import 'skin.dart';
@@ -156,36 +157,147 @@ class DayBlob extends StatelessWidget {
   }
 }
 
-/// 이름 첫 글자를 넣은 친구 동그라미.
+/// 이 아래의 친구 동그라미가 어느 방 사람인지 알려 준다. 방마다 프로필 사진이 다를 수 있다.
+class AvatarRoom extends InheritedWidget {
+  const AvatarRoom({super.key, required this.roomId, required super.child});
+
+  final String roomId;
+
+  static String? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AvatarRoom>()?.roomId;
+
+  @override
+  bool updateShouldNotify(AvatarRoom oldWidget) => roomId != oldWidget.roomId;
+}
+
+/// 친구 프로필. 프로필 사진이 있으면 사진을, 없으면 테마별 기본 도트 그림을 넣는다.
+/// 사진은 [roomId](없으면 위의 [AvatarRoom]) 방에서 그 사람이 쓰는 사진이다.
 class FriendAvatar extends StatelessWidget {
-  const FriendAvatar({super.key, required this.name, required this.index, this.ring, this.size = 52});
+  const FriendAvatar({
+    super.key,
+    required this.name,
+    required this.index,
+    this.ring,
+    this.size = 52,
+    this.roomId,
+    this.nicknameNo,
+    this.photoUrl,
+  });
 
   final String name;
   final int index;
   final Color? ring;
   final double size;
+  final String? roomId;
+
+  /// 같은 닉네임을 구분하는 번호. 모르면 같은 닉네임 중 첫 사람의 사진을 쓴다.
+  final int? nicknameNo;
+
+  /// 사진 주소를 직접 줄 때 (마이 탭의 기본 사진처럼 방과 상관없을 때).
+  final String? photoUrl;
 
   @override
   Widget build(BuildContext context) {
-    final initial = name.isEmpty ? '?' : name.characters.first;
+    final photos = ProfilePhotos.instance;
+    final room = roomId ?? AvatarRoom.of(context);
+    if (photoUrl != null || photos == null || room == null) return _circle(photoUrl);
+    return ListenableBuilder(
+      listenable: photos,
+      builder: (context, _) {
+        photos.ensure(room);
+        return _circle(photos.urlFor(room, name, nicknameNo));
+      },
+    );
+  }
+
+  Widget _photo(String url) => Image(
+        image: ProfilePhotos.imageFor(url),
+        key: ValueKey(url),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        // 사진을 받지 못하면 바탕(기본 얼굴이나 배경색)이 그대로 보인다.
+        errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+        frameBuilder: (context, child, frame, sync) => sync || frame != null ? child : const SizedBox.shrink(),
+      );
+
+  Widget _circle(String? url) {
+    final skin = JdColors.skin.name;
+    if (_tileTheme(skin)) {
+      if (url == null) {
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Image.asset(
+            defaultAvatarAsset(skin, index),
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+          ),
+        );
+      }
+      // 사진도 기본 타일과 같은 도트 네모 테두리에 넣는다.
+      final px = size / 36;
+      final shape = PixelBorder(
+        step: px * 1.5,
+        steps: 3,
+        side: BorderSide(color: ring ?? _tileEdge(skin), width: px.clamp(1.5, 3)),
+      );
+      return Container(
+        width: size,
+        height: size,
+        clipBehavior: Clip.antiAlias,
+        foregroundDecoration: ShapeDecoration(shape: shape),
+        decoration: ShapeDecoration(color: JdColors.avatars[index % JdColors.avatars.length], shape: shape),
+        child: _photo(url),
+      );
+    }
+    // 나무 테마: 동그라미. 사진이 없으면 나무 도트를 반 픽셀 단위 배율로 또렷하게 키운다.
+    final tree = ((size - 6) * 0.8 / 24 * 2).roundToDouble().clamp(1, 99) / 2 * 24;
     return Container(
       width: size,
       height: size,
       padding: const EdgeInsets.all(3),
       decoration: ShapeDecoration(
-        shape: PixelBorder(step: size / 10, steps: 2, side: BorderSide(color: ring ?? JdColors.seam, width: 2)),
+        shape: CircleBorder(side: BorderSide(color: ring ?? JdColors.seam, width: 2)),
       ),
       child: Container(
         alignment: Alignment.center,
+        clipBehavior: Clip.antiAlias,
         decoration: ShapeDecoration(
           color: JdColors.avatars[index % JdColors.avatars.length],
-          shape: PixelBorder(step: size / 14, steps: 2),
+          shape: const CircleBorder(),
         ),
-        child: Text(initial, style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: JdColors.ink)),
+        child: url != null
+            ? SizedBox.expand(child: _photo(url))
+            : Image.asset(
+                defaultAvatarAsset(skin, index),
+                width: tree,
+                height: tree,
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.none,
+                errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+              ),
       ),
     );
   }
 }
+
+/// 프로필 사진이 없을 때 보이는 기본 도트 그림. 참가자 순서마다 색이 다르다.
+/// 바다·딸기우유: 상어·토끼가 아래에서 빼꼼 내다보는 네모 타일(사진도 네모 테두리).
+/// 나무: 얼굴 있는 나무를 동그라미 안에 (사진도 동그라미).
+const defaultAvatarCount = 4;
+
+bool _tileTheme(String skin) => skin == 'ocean' || skin == 'bunny';
+
+String defaultAvatarAsset(String skin, int index) {
+  final i = index % defaultAvatarCount;
+  return _tileTheme(skin) ? 'assets/avatars/tile_${skin}_$i.png' : 'assets/avatars/tree_$i.png';
+}
+
+/// 타일 테두리 색. 사진도 같은 테두리에 넣는다.
+Color _tileEdge(String skin) => switch (skin) {
+      'bunny' => const Color(0xFFB96D89),
+      _ => const Color(0xFF46578B),
+    };
 
 /// 공동 책상 요소 칸. 정리된 요소만큼 채운다.
 class ElementBar extends StatelessWidget {
