@@ -8,6 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jeoduit/models/mission_record.dart';
 import 'package:jeoduit/models/room.dart';
 import 'package:jeoduit/screens/checkin_screen.dart';
+import 'package:jeoduit/services/location.dart';
+import 'package:jeoduit/utils/before_after.dart';
+import 'package:jeoduit/widgets/place_setup.dart';
 import 'package:jeoduit/screens/records_screen.dart';
 import 'package:jeoduit/services/record_repository.dart';
 import 'package:jeoduit/screens/room_entry_screen.dart';
@@ -144,14 +147,55 @@ class _FakeRooms implements RoomService {
   @override
   Future<void> leave(String roomId) async {}
   @override
-  Future<void> checkIn(String roomId, {Uint8List? photo, CheckinVideo? video, required String note}) async {
+  Future<void> checkIn(String roomId, {Uint8List? photo, CheckinVideo? video, required String note, int? changePct}) async {
     uploaded = photo;
+    changes.add(changePct);
     uploadedVideo = video;
     notes.add(note);
   }
 
   CheckinVideo? uploadedVideo;
   final notes = <String>[];
+  final changes = <int?>[];
+
+  RoomPlace? roomPlace;
+  final placeCalls = <String>[];
+
+  /// 장소까지 거리(m). 이 거리로 판정한다.
+  int placeDistance = 40;
+
+  @override
+  Future<RoomPlace?> place(String roomId) async => roomPlace;
+
+  final tagged = <String>[];
+  List<TogetherInvite> invites = [];
+  final answers = <String>[];
+
+  @override
+  Future<void> tagTogether(String roomId, List<RoomMember> friends) async =>
+      tagged.addAll(friends.map((f) => f.displayName));
+
+  @override
+  Future<List<TogetherInvite>> togetherInvites(String roomId) async => invites;
+
+  @override
+  Future<void> answerTogether(String roomId, TogetherInvite invite, {required bool accept}) async {
+    answers.add('${invite.nickname}:$accept');
+    invites = [];
+  }
+
+  @override
+  Future<void> setPlace(String roomId, {String? name, double? lat, double? lng, int radius = 150}) async {
+    placeCalls.add('$name $lat,$lng $radius');
+    roomPlace = name == null ? null : RoomPlace(name: name, radius: radius);
+  }
+
+  @override
+  Future<PlaceCheck> verifyPlace(String roomId, {required double lat, required double lng, double? accuracy}) async {
+    placeCalls.add('verify $lat,$lng');
+    final r = roomPlace?.radius ?? 150;
+    return PlaceCheck(ok: placeDistance <= r, distance: placeDistance, radius: r);
+  }
   List<FeedItem> feedItems = [];
   BeforeShot? before;
   Uint8List? savedBefore;
@@ -234,7 +278,9 @@ FeedItem _feedItem(
         String? beforeUrl,
         String? beforeNote,
         bool isMe = false,
-        int claps = 0}) =>
+        int claps = 0,
+        String? place,
+        List<String> together = const []}) =>
     FeedItem(
       nickname: nick,
       nicknameNo: 1,
@@ -247,6 +293,10 @@ FeedItem _feedItem(
       note: note,
       beforeUrl: beforeUrl,
       beforeNote: beforeNote,
+      beforeAt: beforeUrl == null ? null : DateTime(2026, 11, 11, 20, 23),
+      changePct: beforeUrl == null ? null : 37,
+      placeName: place,
+      togetherWith: together,
     );
 
 void _tall(WidgetTester tester) {
@@ -695,15 +745,17 @@ void main() {
     expect(find.text('동영상 (5초 미만)'), findsOneWidget);
   });
 
-  testWidgets('전후 인증: 전 사진과 한 줄을 먼저 올리고, 후 사진과 한 줄로 인증한다', (tester) async {
+  testWidgets('전후 인증: 전 사진을 올리고, 후 사진을 같은 구도로 맞춰 변화량과 함께 인증한다', (tester) async {
     _tall(tester);
     final rooms = _FakeRooms();
-    final photo = img.encodePng(img.Image(width: 40, height: 30));
+    final before = img.encodePng(img.Image(width: 40, height: 30));
+    final after = img.encodePng(img.fill(img.Image(width: 40, height: 30), color: img.ColorRgb8(250, 250, 250)));
+    var picks = 0;
     await tester.pumpWidget(_wrap(CheckInScreen(
       rooms: rooms,
       roomId: 'room-1',
       mode: CheckinMode.beforeAfter,
-      picker: () async => PickedFile(photo, 'a.png'),
+      picker: () async => PickedFile(picks++ == 0 ? before : after, 'a.png'),
     )));
     await tester.pumpAndSettle();
     expect(find.text('정리 전 사진'), findsOneWidget);
@@ -717,8 +769,15 @@ void main() {
     expect(find.text('정리 후 사진'), findsOneWidget);
     expect(find.text('폭탄 맞은 책상'), findsOneWidget);
 
+    // 후 사진을 고르면 전 사진을 겹친 구도 맞추기 화면이 뜬다
     await tester.tap(find.text('후 사진 고르기'));
     await tester.pumpAndSettle();
+    expect(find.text('같은 구도 맞추기'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '이대로 쓰기'));
+    await tester.pumpAndSettle();
+    expect(find.text('정리 후 사진'), findsOneWidget);
+    expect(find.text('변화 100% · 달라진 게 잘 보여요'), findsOneWidget);
+
     await tester.enterText(find.widgetWithText(TextField, '후 한 줄 (선택)'), '이제 공부 가능');
     await tester.ensureVisible(find.text('오늘 5분 정리를 실제로 했어요'));
     await tester.tap(find.text('오늘 5분 정리를 실제로 했어요'));
@@ -728,18 +787,136 @@ void main() {
     await tester.pumpAndSettle();
     expect(rooms.notes, ['before:폭탄 맞은 책상', '이제 공부 가능']);
     expect(rooms.uploaded, isNotNull);
+    expect(rooms.changes, [100]);
+    // 구도 맞추기 틀(4:3)로 잘려서 올라간다
+    final up = img.decodeImage(rooms.uploaded!)!;
+    expect((up.width / up.height - 4 / 3).abs(), lessThan(0.1));
   });
 
-  testWidgets('전 사진을 이미 올렸으면 바로 후 단계로 시작한다', (tester) async {
+  testWidgets('전후 인증: 전 사진과 거의 같은 후 사진은 인증할 수 없다', (tester) async {
     _tall(tester);
-    final rooms = _FakeRooms()..before = const BeforeShot(url: '', note: '아침의 책상');
-    await tester.pumpWidget(_wrap(CheckInScreen(rooms: rooms, roomId: 'room-1', mode: CheckinMode.beforeAfter)));
+    final photo = img.encodePng(img.Image(width: 40, height: 30));
+    final rooms = _FakeRooms()
+      ..before = BeforeShot(url: '', note: '아침', bytes: prepareCheckinPhoto(photo));
+    await tester.pumpWidget(_wrap(CheckInScreen(
+      rooms: rooms,
+      roomId: 'room-1',
+      mode: CheckinMode.beforeAfter,
+      picker: () async => PickedFile(photo, 'a.png'),
+    )));
     await tester.pumpAndSettle();
-    expect(find.text('정리 후 사진'), findsOneWidget);
-    expect(find.text('아침의 책상'), findsOneWidget);
+    await tester.tap(find.text('후 사진 고르기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('맞추지 않고 쓰기'));
+    await tester.pumpAndSettle();
+    expect(find.text('전 사진과 거의 같아요. 다 한 뒤의 모습을 찍어 주세요.'), findsOneWidget);
+    await tester.ensureVisible(find.text('오늘 5분 정리를 실제로 했어요'));
+    await tester.tap(find.text('오늘 5분 정리를 실제로 했어요'));
+    await tester.pump();
+    final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '인증 저장'));
+    expect(button.onPressed, isNull);
   });
 
-  testWidgets('방 피드: 전후 카드는 넘겨서 후 한 줄을 보고, 가벼운 인증은 한 줄 카드로 보인다', (tester) async {
+  testWidgets('장소 인증: 장소 근처인지 확인해야 인증 버튼이 켜진다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms()
+      ..roomPlace = const RoomPlace(name: '헬스장', radius: 150)
+      ..placeDistance = 420;
+    await tester.pumpWidget(_wrap(CheckInScreen(
+      rooms: rooms,
+      roomId: 'room-1',
+      mode: CheckinMode.light,
+      locator: () async => const GeoFix(lat: 37.5, lng: 127.0, accuracy: 12),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('장소 인증 · 헬스장'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '스쿼트 3세트');
+    await tester.pump();
+    FilledButton submit() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, '했어요'));
+    expect(submit().onPressed, isNull);
+
+    await tester.tap(find.text('내 위치 확인'));
+    await tester.pumpAndSettle();
+    expect(find.text('헬스장에서 420m 떨어져 있어요. 150m 안에서 다시 확인해 주세요.'), findsOneWidget);
+    expect(submit().onPressed, isNull);
+
+    rooms.placeDistance = 35;
+    await tester.tap(find.text('내 위치 확인'));
+    await tester.pumpAndSettle();
+    expect(find.text('헬스장 확인됐어요 (35m). 30분 안에 인증해 주세요.'), findsOneWidget);
+    expect(rooms.placeCalls.last, 'verify 37.5,127.0');
+    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.pumpAndSettle();
+    expect(rooms.notes, ['스쿼트 3세트']);
+  });
+
+  testWidgets('장소 인증: 방장은 방 화면에서 지금 위치로 인증 장소를 정한다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 2, active: 2, n0: 2, goal: 4, total: 6);
+    await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
+    await tester.pumpAndSettle();
+    expect(find.text('장소 인증 (꺼짐)'), findsOneWidget);
+    expect(find.text('정하기'), findsOneWidget);
+  });
+
+  testWidgets('같이 했어요: 함께한 친구를 골라 인증하면 친구에게 수락 요청이 간다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms();
+    const friends = [
+      RoomMember(nickname: '영희', nicknameNo: 1, isMe: false, isHost: false, checkins: 0),
+      RoomMember(nickname: '철수', nicknameNo: 1, isMe: false, isHost: false, checkins: 0),
+    ];
+    await tester.pumpWidget(_wrap(CheckInScreen(rooms: rooms, roomId: 'room-1', mode: CheckinMode.light, friends: friends)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '같이 산책');
+    await tester.tap(find.widgetWithText(FilterChip, '영희'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.pumpAndSettle();
+    expect(rooms.notes, ['같이 산책']);
+    expect(rooms.tagged, ['영희']);
+  });
+
+  testWidgets('같이 했어요: 방 화면에서 친구가 보낸 요청을 수락하거나 거절한다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 2, active: 2, n0: 2, goal: 4, total: 6)
+      ..invites = [
+        TogetherInvite(nickname: '영희', nicknameNo: 1, date: DateTime(2026, 11, 11), media: FeedMedia.none, note: '같이 산책'),
+      ];
+    await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
+    await tester.pumpAndSettle();
+    expect(find.text('영희님이 같이 했어요로 나를 불렀어요'), findsOneWidget);
+    await tester.tap(find.text('같이 했어요 수락'));
+    await tester.pumpAndSettle();
+    expect(rooms.answers, ['영희:true']);
+    expect(find.text('영희님이 같이 했어요로 나를 불렀어요'), findsNothing);
+  });
+
+  testWidgets('장소 정하기 시트: 이름과 거리를 정하고 지금 위치로 저장한다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms();
+    await tester.pumpWidget(_wrap(Scaffold(
+      body: PlaceSetupSheet(
+        rooms: rooms,
+        roomId: 'room-1',
+        locator: () async => const GeoFix(lat: 37.55, lng: 126.98, accuracy: 9),
+      ),
+    )));
+    await tester.enterText(find.byKey(const Key('placeName')), '학교 도서관');
+    await tester.tap(find.text('300m'));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '이 장소로 정하기')).onPressed, isNull);
+    await tester.tap(find.text('지금 위치로 정하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('위치를 잡았어요 (오차 9m)'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '이 장소로 정하기'));
+    await tester.pumpAndSettle();
+    expect(rooms.placeCalls, ['학교 도서관 37.55,126.98 300']);
+  });
+
+  testWidgets('방 피드: 전후 카드는 막대를 밀어 비교하고, 걸린 시간과 변화량을 보여 준다', (tester) async {
     _tall(tester);
     final rooms = _FakeRooms()
       ..current = _summary(status: RoomStatus.active, earned: 2, active: 2, n0: 2, goal: 4, total: 6)
@@ -752,11 +929,44 @@ void main() {
 
     expect(find.byType(FeedCard), findsNWidgets(2));
     expect(find.text('서랍 정리 끝'), findsWidgets);
-    Text note() => tester.widget<Text>(find.byKey(const Key('beforeAfterNote')));
-    expect(note().data, '엉망');
-    await tester.drag(find.byKey(const Key('beforeAfterPager')), const Offset(-500, 0));
+    expect(tester.widget<Text>(find.byKey(const Key('beforeNote'))).data, '엉망');
+    expect(tester.widget<Text>(find.byKey(const Key('afterNote'))).data, '깨끗!');
+    expect(find.text('42분 만에'), findsOneWidget);
+    expect(find.text('변화 37%'), findsOneWidget);
+    await tester.drag(find.byKey(const Key('beforeAfterSlider')), const Offset(-500, 0));
     await tester.pumpAndSettle();
-    expect(note().data, '깨끗!');
+  });
+
+  testWidgets('방 피드: 같은 장소에서 함께 인증하면 같이 했어요 줄이 보인다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 2, active: 2, n0: 2, goal: 4, total: 6)
+      ..feedItems = [
+        _feedItem(nick: '영희', media: FeedMedia.none, note: '하체', place: '헬스장', together: ['민지']),
+        _feedItem(nick: '태준', media: FeedMedia.none, note: '상체', place: '헬스장'),
+      ];
+    await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
+    await tester.pumpAndSettle();
+    expect(find.text('민지와 같이 했어요 · 헬스장'), findsOneWidget);
+    expect(find.text('헬스장에서 인증'), findsOneWidget);
+  });
+
+  test('걸린 시간 문구', () {
+    expect(elapsedLabel(const Duration(seconds: 30)), '1분 안에');
+    expect(elapsedLabel(const Duration(minutes: 42)), '42분 만에');
+    expect(elapsedLabel(const Duration(hours: 1, minutes: 5)), '1시간 5분 만에');
+    expect(elapsedLabel(const Duration(hours: 4, minutes: 5)), '4시간 만에');
+  });
+
+  test('전후 변화량: 같은 사진은 0, 밝기만 바뀐 사진도 거의 0, 3분의 1을 치우면 3분의 1쯤', () {
+    final base = img.fill(img.Image(width: 64, height: 48), color: img.ColorRgb8(120, 90, 60));
+    final same = img.encodeJpg(base);
+    final brighter = img.encodeJpg(img.fill(img.Image(width: 64, height: 48), color: img.ColorRgb8(150, 120, 90)));
+    final half = img.Image.from(base);
+    img.fillRect(half, x1: 0, y1: 0, x2: 20, y2: 47, color: img.ColorRgb8(240, 240, 240));
+    expect(changePercent(same, same), 0);
+    expect(changePercent(same, brighter), lessThan(minChangePct));
+    expect(changePercent(same, img.encodeJpg(half)), inInclusiveRange(25, 45));
   });
 
   testWidgets('응원: 친구 인증에 👏를 누르면 바로 1이 되고, 내 인증에는 누를 수 없다', (tester) async {

@@ -21,6 +21,7 @@ dependencies:
   web: ^1.1.2
 
   material_ui: any
+  geolocator: ^14.1.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

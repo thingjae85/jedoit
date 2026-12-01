@@ -32,6 +32,11 @@ String roomErrorMessage(Object error) {
     'room_not_finished': '챌린지가 끝난 뒤에 다시 할 수 있어요.',
     'own_checkin': '내 인증에는 응원할 수 없어요.',
     'checkin_not_found': '취소된 인증이에요.',
+    'place_required': '인증 장소 근처에서 먼저 위치를 확인해 주세요.',
+    'place_host_only': '방장만 인증 장소를 정할 수 있어요.',
+    'no_place': '이 방에는 인증 장소가 없어요.',
+    'bad_place': '위치를 읽지 못했어요. 다시 시도해 주세요.',
+    'tag_not_found': '이미 답했거나 지난 같이 했어요예요.',
   };
   for (final entry in messages.entries) {
     if (text.contains(entry.key)) return entry.value;
@@ -83,7 +88,26 @@ abstract class RoomService {
 
   /// 오늘 인증을 저장한다. 사진은 이미 압축한 JPEG, 동영상은 확인을 마친 파일.
   /// 가벼운 인증은 [photo]·[video] 없이 한 줄만 보낸다. 전후 인증은 [photo]가 '후' 사진이다.
-  Future<void> checkIn(String roomId, {Uint8List? photo, CheckinVideo? video, required String note});
+  /// 전후 인증은 [changePct]에 전후 사진이 달라진 정도(%)를 함께 남긴다.
+  Future<void> checkIn(String roomId, {Uint8List? photo, CheckinVideo? video, required String note, int? changePct});
+
+  /// 방금 올린 내 인증에 같이 한 친구들을 태그한다. 친구가 수락하면 친구 인증도 올라간다.
+  Future<void> tagTogether(String roomId, List<RoomMember> friends);
+
+  /// 나를 태그한 오늘의 인증들 (수락·거절 대기). 서버가 모르면 빈 목록.
+  Future<List<TogetherInvite>> togetherInvites(String roomId);
+
+  /// 태그에 답한다. 수락하면 같은 사진으로 내 인증이 올라간다.
+  Future<void> answerTogether(String roomId, TogetherInvite invite, {required bool accept});
+
+  /// 방의 인증 장소. 없거나 서버가 모르면 null.
+  Future<RoomPlace?> place(String roomId);
+
+  /// 방장이 인증 장소를 정한다. [name]이 null이면 장소를 지운다.
+  Future<void> setPlace(String roomId, {String? name, double? lat, double? lng, int radius = 150});
+
+  /// 지금 위치가 인증 장소 근처인지 서버에 확인한다. 근처면 30분 동안 인증할 수 있다.
+  Future<PlaceCheck> verifyPlace(String roomId, {required double lat, required double lng, double? accuracy});
 
   /// 전후 인증의 '전' 사진과 한 줄을 올려 둔다.
   Future<void> saveBefore(String roomId, Uint8List jpeg, String note);
@@ -270,8 +294,96 @@ class SupabaseRoomService implements RoomService {
     final rows = await _db.rpc('my_before_today', params: {'r': roomId}) as List;
     if (rows.isEmpty) return null;
     final row = rows.first as Map<String, dynamic>;
-    final url = await _db.storage.from('checkins').createSignedUrl(row['path'] as String, 3600);
-    return BeforeShot(url: url, note: row['note'] as String?);
+    final path = row['path'] as String;
+    final url = await _db.storage.from('checkins').createSignedUrl(path, 3600);
+    Uint8List? bytes;
+    try {
+      bytes = await _db.storage.from('checkins').download(path);
+    } catch (_) {
+      // 못 받으면 주소로만 보여 주고, 구도 맞추기와 변화 감지는 건너뛴다.
+    }
+    final at = row['created_at'] as String?;
+    return BeforeShot(url: url, note: row['note'] as String?, bytes: bytes, takenAt: at == null ? null : DateTime.parse(at));
+  }
+
+  @override
+  Future<void> tagTogether(String roomId, List<RoomMember> friends) => _db.rpc('tag_together', params: {
+        'r': roomId,
+        'nicks': [for (final f in friends) f.nickname],
+        'nos': [for (final f in friends) f.nicknameNo],
+      });
+
+  @override
+  Future<List<TogetherInvite>> togetherInvites(String roomId) async {
+    final List rows;
+    try {
+      rows = await _db.rpc('my_together_invites', params: {'r': roomId}) as List;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.message.contains('my_together_invites')) return [];
+      rethrow;
+    }
+    final maps = rows.cast<Map<String, dynamic>>();
+    final paths = [for (final r in maps) if (r['media_path'] != null) r['media_path'] as String];
+    final urls = <String, String>{};
+    if (paths.isNotEmpty) {
+      for (final s in await _db.storage.from('checkins').createSignedUrlsResult(paths, 3600)) {
+        if (s is SignedUrlSuccess) urls[s.path] = s.signedUrl;
+      }
+    }
+    return [
+      for (final r in maps)
+        TogetherInvite(
+          nickname: r['nickname'] as String,
+          nicknameNo: r['nickname_no'] as int,
+          date: DateTime.parse(r['slot_date'] as String),
+          media: switch (r['media_type']) {
+            'video' => FeedMedia.video,
+            'none' => FeedMedia.none,
+            _ => FeedMedia.photo,
+          },
+          mediaUrl: urls[r['media_path']],
+          note: r['note'] as String?,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> answerTogether(String roomId, TogetherInvite invite, {required bool accept}) =>
+      _db.rpc('answer_together', params: {
+        'r': roomId,
+        'nick': invite.nickname,
+        'nick_no': invite.nicknameNo,
+        'd': _day(invite.date),
+        'accept': accept,
+      });
+
+  @override
+  Future<RoomPlace?> place(String roomId) async {
+    try {
+      final rows = await _db.rpc('room_place', params: {'r': roomId}) as List;
+      if (rows.isEmpty) return null;
+      final row = rows.first as Map<String, dynamic>;
+      return RoomPlace(name: row['place_name'] as String, radius: (row['place_radius'] as int?) ?? 150);
+    } on PostgrestException catch (e) {
+      // 서버에 장소 인증이 아직 없으면 장소 없는 방으로 본다.
+      if (e.code == 'PGRST202' || e.message.contains('room_place')) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setPlace(String roomId, {String? name, double? lat, double? lng, int radius = 150}) =>
+      _db.rpc('set_room_place', params: {'r': roomId, 'name': name, 'lat': lat, 'lng': lng, 'radius': radius});
+
+  @override
+  Future<PlaceCheck> verifyPlace(String roomId, {required double lat, required double lng, double? accuracy}) async {
+    final rows = await _db.rpc('verify_place', params: {'r': roomId, 'lat': lat, 'lng': lng, 'accuracy': accuracy}) as List;
+    final row = rows.first as Map<String, dynamic>;
+    return PlaceCheck(
+      ok: row['ok'] as bool,
+      distance: row['distance_m'] as int,
+      radius: row['place_radius'] as int,
+    );
   }
 
   @override
@@ -315,6 +427,10 @@ class SupabaseRoomService implements RoomService {
           myClap: (r['my_clap'] as bool?) ?? false,
           myFire: (r['my_fire'] as bool?) ?? false,
           videoSound: (r['video_sound'] as bool?) ?? false,
+          beforeAt: r['before_at'] == null ? null : DateTime.parse(r['before_at'] as String),
+          changePct: r['change_pct'] as int?,
+          placeName: r['place_name'] as String?,
+          togetherWith: [for (final n in (r['together_with'] as List?) ?? const []) n as String],
         ),
     ];
   }
@@ -334,7 +450,8 @@ class SupabaseRoomService implements RoomService {
   }
 
   @override
-  Future<void> checkIn(String roomId, {Uint8List? photo, CheckinVideo? video, required String note}) async {
+  Future<void> checkIn(String roomId,
+      {Uint8List? photo, CheckinVideo? video, required String note, int? changePct}) async {
     String? ticket;
     if (video != null) {
       ticket = await _upload(roomId, video.bytes, video.ext, video.contentType);
@@ -350,6 +467,12 @@ class SupabaseRoomService implements RoomService {
       // 소리 설정을 못 남겨도 인증은 이미 저장됐으니 음소거로 보일 뿐이다.
       try {
         await _db.rpc('set_checkin_sound', params: {'r': roomId, 'd': slot['slot_date'], 'sound': true});
+      } catch (_) {}
+    }
+    if (changePct != null && slot is Map && slot['slot_date'] != null) {
+      // 변화량을 못 남겨도 인증은 이미 저장됐으니 카드에 변화량이 안 보일 뿐이다.
+      try {
+        await _db.rpc('set_checkin_change', params: {'r': roomId, 'd': slot['slot_date'], 'pct': changePct});
       } catch (_) {}
     }
   }
