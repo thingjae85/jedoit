@@ -269,6 +269,91 @@ class _CollageTile extends StatelessWidget {
   }
 }
 
+/// 친구가 "같이 했어요"로 나를 태그한 인증. 수락하면 같은 사진으로 내 인증이 올라간다.
+class TogetherInviteCard extends StatelessWidget {
+  const TogetherInviteCard({super.key, required this.invite, required this.onAnswer, this.busy = false});
+
+  final TogetherInvite invite;
+  final void Function(bool accept) onAnswer;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = invite.mediaUrl;
+    return Container(
+      key: Key('together-${invite.nickname}#${invite.nicknameNo}'),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: ShapeDecoration(
+        color: JdColors.togetherTint,
+        shape: PixelBorder(step: 3, steps: 2, side: BorderSide(color: JdColors.together, width: 1.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.groups_rounded, color: JdColors.together),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('${invite.displayName}님이 같이 했어요로 나를 불렀어요',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (invite.media == FeedMedia.photo && url != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(width: 72, height: 72, child: _NetImage(url)),
+                ),
+                const SizedBox(width: 10),
+              ] else if (invite.media == FeedMedia.video) ...[
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: ShapeDecoration(color: JdColors.panel, shape: JdShapes.soft),
+                  child: Icon(Icons.videocam, color: JdColors.together),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  (invite.note ?? '').isEmpty ? '수락하면 이 인증으로 내 오늘 인증도 올라가요.' : '"${invite.note}"\n수락하면 이 인증으로 내 오늘 인증도 올라가요.',
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: busy ? null : () => onAnswer(false),
+                  child: const Text('거절'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: JdColors.together),
+                  onPressed: busy ? null : () => onAnswer(true),
+                  child: const Text('같이 했어요 수락'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 장소 인증 줄: "헬스장에서 인증" 또는 같은 장소에서 함께 인증한 친구들
 class PlaceLine extends StatelessWidget {
   const PlaceLine({super.key, required this.item});

@@ -167,6 +167,23 @@ class _FakeRooms implements RoomService {
   @override
   Future<RoomPlace?> place(String roomId) async => roomPlace;
 
+  final tagged = <String>[];
+  List<TogetherInvite> invites = [];
+  final answers = <String>[];
+
+  @override
+  Future<void> tagTogether(String roomId, List<RoomMember> friends) async =>
+      tagged.addAll(friends.map((f) => f.displayName));
+
+  @override
+  Future<List<TogetherInvite>> togetherInvites(String roomId) async => invites;
+
+  @override
+  Future<void> answerTogether(String roomId, TogetherInvite invite, {required bool accept}) async {
+    answers.add('${invite.nickname}:$accept');
+    invites = [];
+  }
+
   @override
   Future<void> setPlace(String roomId, {String? name, double? lat, double? lng, int radius = 150}) async {
     placeCalls.add('$name $lat,$lng $radius');
@@ -841,6 +858,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('장소 인증 (꺼짐)'), findsOneWidget);
     expect(find.text('정하기'), findsOneWidget);
+  });
+
+  testWidgets('같이 했어요: 함께한 친구를 골라 인증하면 친구에게 수락 요청이 간다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms();
+    const friends = [
+      RoomMember(nickname: '영희', nicknameNo: 1, isMe: false, isHost: false, checkins: 0),
+      RoomMember(nickname: '철수', nicknameNo: 1, isMe: false, isHost: false, checkins: 0),
+    ];
+    await tester.pumpWidget(_wrap(CheckInScreen(rooms: rooms, roomId: 'room-1', mode: CheckinMode.light, friends: friends)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '같이 산책');
+    await tester.tap(find.widgetWithText(FilterChip, '영희'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.pumpAndSettle();
+    expect(rooms.notes, ['같이 산책']);
+    expect(rooms.tagged, ['영희']);
+  });
+
+  testWidgets('같이 했어요: 방 화면에서 친구가 보낸 요청을 수락하거나 거절한다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 2, active: 2, n0: 2, goal: 4, total: 6)
+      ..invites = [
+        TogetherInvite(nickname: '영희', nicknameNo: 1, date: DateTime(2026, 11, 11), media: FeedMedia.none, note: '같이 산책'),
+      ];
+    await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
+    await tester.pumpAndSettle();
+    expect(find.text('영희님이 같이 했어요로 나를 불렀어요'), findsOneWidget);
+    await tester.tap(find.text('같이 했어요 수락'));
+    await tester.pumpAndSettle();
+    expect(rooms.answers, ['영희:true']);
+    expect(find.text('영희님이 같이 했어요로 나를 불렀어요'), findsNothing);
   });
 
   testWidgets('장소 정하기 시트: 이름과 거리를 정하고 지금 위치로 저장한다', (tester) async {

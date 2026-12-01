@@ -361,6 +361,27 @@ class BeforeShot {
   final DateTime? takenAt;
 }
 
+/// 친구가 "같이 했어요"로 나를 태그한 오늘의 인증. 수락하면 같은 사진으로 내 인증도 올라간다.
+class TogetherInvite {
+  const TogetherInvite({
+    required this.nickname,
+    required this.nicknameNo,
+    required this.date,
+    required this.media,
+    this.mediaUrl,
+    this.note,
+  });
+
+  final String nickname;
+  final int nicknameNo;
+  final DateTime date;
+  final FeedMedia media;
+  final String? mediaUrl;
+  final String? note;
+
+  String get displayName => nicknameNo > 1 ? '$nickname $nicknameNo' : nickname;
+}
+
 /// 방장이 정한 인증 장소. 좌표는 서버만 안다.
 class RoomPlace {
   const RoomPlace({required this.name, this.radius = 150});

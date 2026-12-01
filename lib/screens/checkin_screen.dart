@@ -89,6 +89,7 @@ class CheckInScreen extends StatefulWidget {
     this.trimmer,
     this.autoTrimmer,
     this.locator,
+    this.friends = const [],
   });
 
   final RoomService rooms;
@@ -121,6 +122,9 @@ class CheckInScreen extends StatefulWidget {
 
   /// 지금 위치 읽기. 테스트에서 바꿔 끼운다.
   final Locator? locator;
+
+  /// 같은 방 친구들. 같이 한 친구를 고르면 친구에게 수락 요청이 간다.
+  final List<RoomMember> friends;
 
   @override
   State<CheckInScreen> createState() => _CheckInScreenState();
@@ -157,6 +161,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   /// 전후 사진이 거의 같으면 인증하지 않는다.
   bool get _tooSimilar => _change != null && _change! < minChangePct;
+
+  /// "같이 했어요"로 고른 친구들
+  final _together = <RoomMember>{};
 
   bool get _placeOk => _place == null || (_placeCheck?.ok ?? false);
 
@@ -366,6 +373,18 @@ class _CheckInScreenState extends State<CheckInScreen> {
             video: _video,
             note: _note.text.trim(),
             changePct: _mode == CheckinMode.beforeAfter ? _change : null);
+        var tagged = false;
+        if (_together.isNotEmpty) {
+          // 태그를 못 남겨도 내 인증은 이미 저장됐다.
+          try {
+            await widget.rooms.tagTogether(widget.roomId, _together.toList());
+            tagged = true;
+          } catch (_) {}
+        }
+        if (mounted && tagged) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('${_together.map((f) => f.displayName).join(', ')}에게 같이 했어요를 보냈어요. 수락하면 친구 인증도 올라가요')));
+        }
         if (mounted) Navigator.of(context).pop(true);
       });
 
@@ -424,10 +443,52 @@ class _CheckInScreenState extends State<CheckInScreen> {
         contentPadding: EdgeInsets.zero,
       );
 
-  Widget _submitButton(String label) => FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: JdColors.together),
-        onPressed: _canSubmit ? _submit : null,
-        child: Text(_busy ? '올리는 중...' : label),
+  Widget _submitButton(String label) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.friends.isNotEmpty) _friendPicker(),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: JdColors.together),
+            onPressed: _canSubmit ? _submit : null,
+            child: Text(_busy ? '올리는 중...' : label),
+          ),
+        ],
+      );
+
+  /// 같이 한 친구 고르기. 친구가 수락하면 이 인증으로 친구 인증도 올라간다.
+  Widget _friendPicker() => Padding(
+        key: const Key('friendPicker'),
+        padding: const EdgeInsets.only(top: 4, bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.groups_rounded, size: 18, color: JdColors.together),
+                const SizedBox(width: 6),
+                const Text('같이 했어요 (선택)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text('함께한 친구를 고르면, 친구가 수락할 때 이 인증으로 친구 인증도 올라가요.',
+                style: TextStyle(fontSize: 12, color: JdColors.subtle)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final f in widget.friends)
+                  FilterChip(
+                    label: Text(f.displayName),
+                    selected: _together.contains(f),
+                    onSelected: _busy
+                        ? null
+                        : (on) => setState(() => on ? _together.add(f) : _together.remove(f)),
+                  ),
+              ],
+            ),
+          ],
+        ),
       );
 
   static const _shareNotice = '· 이 방의 현재 참가자에게 공유돼요\n'

@@ -187,6 +187,14 @@ class _RoomScreenState extends State<RoomScreen> {
   /// 방장이 정한 인증 장소
   RoomPlace? _place;
 
+  /// 친구가 나를 태그한 같이 했어요 (수락·거절 대기)
+  List<TogetherInvite> _invites = [];
+
+  Future<void> _answer(TogetherInvite invite, bool accept) => _run(() async {
+        await widget.rooms.answerTogether(widget.roomId, invite, accept: accept);
+        await _load();
+      }, done: accept ? '같이 했어요를 수락했어요. 내 인증도 올라갔어요' : '같이 했어요를 거절했어요');
+
   Future<void> _editPlace() async {
     final place = await editRoomPlace(context, widget.rooms, widget.roomId, _place);
     if (mounted) setState(() => _place = place);
@@ -215,12 +223,19 @@ class _RoomScreenState extends State<RoomScreen> {
       try {
         place = await widget.rooms.place(widget.roomId);
       } catch (_) {}
+      var invites = <TogetherInvite>[];
+      if (s.status == RoomStatus.active || s.status == RoomStatus.scheduled) {
+        try {
+          invites = await widget.rooms.togetherInvites(widget.roomId);
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _summary = s;
         _members = m;
         _round = round;
         _place = place;
+        _invites = invites;
         _mine = mine;
         _feed = feed;
         _loadFailed = false;
@@ -337,6 +352,7 @@ class _RoomScreenState extends State<RoomScreen> {
           kind: _summary?.kind ?? ChallengeKind.tidy,
           title: _summary?.title ?? '책상 한 구역 정리',
           captureOnly: _summary?.captureOnly ?? false,
+          friends: [for (final m in _members) if (!m.isMe) m],
         ),
       ),
     );
@@ -436,6 +452,8 @@ class _RoomScreenState extends State<RoomScreen> {
           _ChatEntry(memberCount: _members.length, unread: _unread, onTap: _openChat),
           const SizedBox(height: 16),
         ],
+        for (final invite in _invites)
+          TogetherInviteCard(invite: invite, busy: _busy, onAnswer: (accept) => _answer(invite, accept)),
         if (status == RoomStatus.recruiting) _InviteCard(code: s.inviteCode, link: inviteLink(kIsWeb ? Uri.base : Uri.parse(webAppUrl), s.inviteCode)),
         if (status == RoomStatus.active || status == RoomStatus.finished) _ProgressCard(summary: s, feed: _feed, now: now),
         if (status == RoomStatus.recruiting || status == RoomStatus.scheduled || status == RoomStatus.active)

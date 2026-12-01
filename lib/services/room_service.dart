@@ -36,6 +36,7 @@ String roomErrorMessage(Object error) {
     'place_host_only': '방장만 인증 장소를 정할 수 있어요.',
     'no_place': '이 방에는 인증 장소가 없어요.',
     'bad_place': '위치를 읽지 못했어요. 다시 시도해 주세요.',
+    'tag_not_found': '이미 답했거나 지난 같이 했어요예요.',
   };
   for (final entry in messages.entries) {
     if (text.contains(entry.key)) return entry.value;
@@ -89,6 +90,15 @@ abstract class RoomService {
   /// 가벼운 인증은 [photo]·[video] 없이 한 줄만 보낸다. 전후 인증은 [photo]가 '후' 사진이다.
   /// 전후 인증은 [changePct]에 전후 사진이 달라진 정도(%)를 함께 남긴다.
   Future<void> checkIn(String roomId, {Uint8List? photo, CheckinVideo? video, required String note, int? changePct});
+
+  /// 방금 올린 내 인증에 같이 한 친구들을 태그한다. 친구가 수락하면 친구 인증도 올라간다.
+  Future<void> tagTogether(String roomId, List<RoomMember> friends);
+
+  /// 나를 태그한 오늘의 인증들 (수락·거절 대기). 서버가 모르면 빈 목록.
+  Future<List<TogetherInvite>> togetherInvites(String roomId);
+
+  /// 태그에 답한다. 수락하면 같은 사진으로 내 인증이 올라간다.
+  Future<void> answerTogether(String roomId, TogetherInvite invite, {required bool accept});
 
   /// 방의 인증 장소. 없거나 서버가 모르면 null.
   Future<RoomPlace?> place(String roomId);
@@ -295,6 +305,57 @@ class SupabaseRoomService implements RoomService {
     final at = row['created_at'] as String?;
     return BeforeShot(url: url, note: row['note'] as String?, bytes: bytes, takenAt: at == null ? null : DateTime.parse(at));
   }
+
+  @override
+  Future<void> tagTogether(String roomId, List<RoomMember> friends) => _db.rpc('tag_together', params: {
+        'r': roomId,
+        'nicks': [for (final f in friends) f.nickname],
+        'nos': [for (final f in friends) f.nicknameNo],
+      });
+
+  @override
+  Future<List<TogetherInvite>> togetherInvites(String roomId) async {
+    final List rows;
+    try {
+      rows = await _db.rpc('my_together_invites', params: {'r': roomId}) as List;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.message.contains('my_together_invites')) return [];
+      rethrow;
+    }
+    final maps = rows.cast<Map<String, dynamic>>();
+    final paths = [for (final r in maps) if (r['media_path'] != null) r['media_path'] as String];
+    final urls = <String, String>{};
+    if (paths.isNotEmpty) {
+      for (final s in await _db.storage.from('checkins').createSignedUrlsResult(paths, 3600)) {
+        if (s is SignedUrlSuccess) urls[s.path] = s.signedUrl;
+      }
+    }
+    return [
+      for (final r in maps)
+        TogetherInvite(
+          nickname: r['nickname'] as String,
+          nicknameNo: r['nickname_no'] as int,
+          date: DateTime.parse(r['slot_date'] as String),
+          media: switch (r['media_type']) {
+            'video' => FeedMedia.video,
+            'none' => FeedMedia.none,
+            _ => FeedMedia.photo,
+          },
+          mediaUrl: urls[r['media_path']],
+          note: r['note'] as String?,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> answerTogether(String roomId, TogetherInvite invite, {required bool accept}) =>
+      _db.rpc('answer_together', params: {
+        'r': roomId,
+        'nick': invite.nickname,
+        'nick_no': invite.nicknameNo,
+        'd': _day(invite.date),
+        'accept': accept,
+      });
 
   @override
   Future<RoomPlace?> place(String roomId) async {
