@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/place_setup.dart';
 import '../widgets/room_feed.dart';
 import '../widgets/skin.dart';
 import 'chat_screen.dart';
@@ -183,6 +184,14 @@ class _RoomScreenState extends State<RoomScreen> {
     return _feed.where((f) => f.date.year == k.year && f.date.month == k.month && f.date.day == k.day).toList();
   }
 
+  /// 방장이 정한 인증 장소
+  RoomPlace? _place;
+
+  Future<void> _editPlace() async {
+    final place = await editRoomPlace(context, widget.rooms, widget.roomId, _place);
+    if (mounted) setState(() => _place = place);
+  }
+
   Future<void> _load() async {
     try {
       final s = await widget.rooms.summary(widget.roomId);
@@ -202,11 +211,16 @@ class _RoomScreenState extends State<RoomScreen> {
       try {
         round = await widget.rooms.round(widget.roomId);
       } catch (_) {}
+      var place = _place;
+      try {
+        place = await widget.rooms.place(widget.roomId);
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _summary = s;
         _members = m;
         _round = round;
+        _place = place;
         _mine = mine;
         _feed = feed;
         _loadFailed = false;
@@ -424,6 +438,8 @@ class _RoomScreenState extends State<RoomScreen> {
         ],
         if (status == RoomStatus.recruiting) _InviteCard(code: s.inviteCode, link: inviteLink(kIsWeb ? Uri.base : Uri.parse(webAppUrl), s.inviteCode)),
         if (status == RoomStatus.active || status == RoomStatus.finished) _ProgressCard(summary: s, feed: _feed, now: now),
+        if (status == RoomStatus.recruiting || status == RoomStatus.scheduled || status == RoomStatus.active)
+          RoomPlaceCard(place: _place, isHost: s.isHost, onEdit: _editPlace),
         if (showChecks) ...[
           const SizedBox(height: 24),
           Row(

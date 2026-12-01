@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// 방 상태. 서버의 room_status와 같은 값이다.
 enum RoomStatus { recruiting, scheduled, active, finished, cancelled, expired }
 
@@ -264,6 +266,10 @@ class FeedItem {
     this.myClap = false,
     this.myFire = false,
     this.videoSound = false,
+    this.beforeAt,
+    this.changePct,
+    this.placeName,
+    this.togetherWith = const [],
   });
 
   final String nickname;
@@ -283,6 +289,26 @@ class FeedItem {
 
   /// 올린 사람이 동영상을 소리와 함께 보여 주기로 했는지
   final bool videoSound;
+
+  /// 전후 인증: '전' 사진을 올린 시각
+  final DateTime? beforeAt;
+
+  /// 전후 인증: 전후 사진이 달라진 정도(%)
+  final int? changePct;
+
+  /// 장소 인증을 한 곳의 이름
+  final String? placeName;
+
+  /// 같은 장소에서 30분 안에 함께 인증한 친구들
+  final List<String> togetherWith;
+
+  /// 전후 인증: '전'부터 '후'까지 걸린 시간
+  Duration? get elapsed {
+    final b = beforeAt;
+    if (b == null) return null;
+    final d = checkedAt.difference(b);
+    return d.isNegative ? null : d;
+  }
 
   /// 카드 구분: 같은 사람의 같은 날 인증은 하나뿐이다.
   String get key => '$nickname#$nicknameNo@${date.year}-${date.month}-${date.day}';
@@ -309,6 +335,10 @@ class FeedItem {
       myClap: r == Reaction.clap ? on : myClap,
       myFire: r == Reaction.fire ? on : myFire,
       videoSound: videoSound,
+      beforeAt: beforeAt,
+      changePct: changePct,
+      placeName: placeName,
+      togetherWith: togetherWith,
     );
   }
 
@@ -320,9 +350,34 @@ class FeedItem {
 
 /// 오늘 찍어 둔 전후 인증의 '전' 사진
 class BeforeShot {
-  const BeforeShot({required this.url, this.note});
+  const BeforeShot({required this.url, this.note, this.bytes, this.takenAt});
   final String url;
   final String? note;
+
+  /// 내려받은 '전' 사진. 구도 맞추기와 변화 감지에 쓴다. 못 받으면 null.
+  final Uint8List? bytes;
+
+  /// '전' 사진을 올린 시각
+  final DateTime? takenAt;
+}
+
+/// 방장이 정한 인증 장소. 좌표는 서버만 안다.
+class RoomPlace {
+  const RoomPlace({required this.name, this.radius = 150});
+  final String name;
+
+  /// 인증할 수 있는 거리(m)
+  final int radius;
+}
+
+/// 내 위치가 인증 장소 근처인지 서버가 판정한 결과
+class PlaceCheck {
+  const PlaceCheck({required this.ok, required this.distance, required this.radius});
+  final bool ok;
+
+  /// 인증 장소까지 거리(m)
+  final int distance;
+  final int radius;
 }
 
 /// 기록 탭의 챌린지 한 줄: 내가 참여한 챌린지 방 하나.

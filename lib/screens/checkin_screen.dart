@@ -4,10 +4,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_trim/video_trim.dart';
 
 import '../models/room.dart';
+import '../services/location.dart';
 import '../services/room_service.dart';
 import '../theme.dart';
+import '../utils/before_after.dart';
 import '../utils/photo.dart';
 import '../utils/video.dart';
+import '../widgets/pixel_ui.dart';
+import 'align_screen.dart';
 import 'video_trim_screen.dart';
 
 /// 고른 파일. 동영상은 이름의 확장자로 mp4·mov를 구분한다.
@@ -84,6 +88,7 @@ class CheckInScreen extends StatefulWidget {
     this.captureOnly = false,
     this.trimmer,
     this.autoTrimmer,
+    this.locator,
   });
 
   final RoomService rooms;
@@ -114,6 +119,9 @@ class CheckInScreen extends StatefulWidget {
   /// 긴 동영상의 앞부분 자르기. 테스트에서 바꿔 끼운다.
   final VideoAutoTrimmer? autoTrimmer;
 
+  /// 지금 위치 읽기. 테스트에서 바꿔 끼운다.
+  final Locator? locator;
+
   @override
   State<CheckInScreen> createState() => _CheckInScreenState();
 }
@@ -133,6 +141,25 @@ class _CheckInScreenState extends State<CheckInScreen> {
   bool _busy = false;
   String? _error;
 
+  /// 방장이 정한 인증 장소와 내 위치 확인 결과
+  RoomPlace? _place;
+  PlaceCheck? _placeCheck;
+  bool _locating = false;
+  String? _placeError;
+
+  /// 전후 인증: 구도를 맞추기 전 '후' 사진과 전후 변화량(%)
+  Uint8List? _afterOriginal;
+  int? _change;
+
+  /// '전' 사진: 이 화면에서 방금 올린 것 또는 서버에서 내려받은 것
+  Uint8List? get _beforeBytes => _beforeImage ?? _savedBefore?.bytes;
+  bool get _hasBeforeImage => _beforeBytes != null || (_savedBefore?.url ?? '').isNotEmpty;
+
+  /// 전후 사진이 거의 같으면 인증하지 않는다.
+  bool get _tooSimilar => _change != null && _change! < minChangePct;
+
+  bool get _placeOk => _place == null || (_placeCheck?.ok ?? false);
+
   CheckinMode get _mode => widget.mode;
   bool get _tidy => widget.kind == ChallengeKind.tidy;
 
@@ -143,6 +170,53 @@ class _CheckInScreenState extends State<CheckInScreen> {
   void initState() {
     super.initState();
     if (_mode == CheckinMode.beforeAfter) _loadBefore();
+    _loadPlace();
+  }
+
+  Future<void> _loadPlace() async {
+    try {
+      final place = await widget.rooms.place(widget.roomId);
+      if (mounted) setState(() => _place = place);
+    } catch (_) {
+      // 장소를 못 불러오면 서버가 인증할 때 다시 확인한다.
+    }
+  }
+
+  Future<void> _checkPlace() async {
+    setState(() {
+      _locating = true;
+      _placeError = null;
+    });
+    try {
+      final fix = await (widget.locator ?? currentFix)();
+      final check = await widget.rooms.verifyPlace(widget.roomId, lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy);
+      if (mounted) setState(() => _placeCheck = check);
+    } on LocationException catch (e) {
+      if (mounted) setState(() => _placeError = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _placeError = roomErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  /// '후' 사진을 '전' 사진 구도에 맞추고 변화량을 잰다.
+  Future<void> _alignAfter() async {
+    final original = _afterOriginal;
+    if (original == null) return;
+    var photo = original;
+    if (_hasBeforeImage) {
+      final aligned = await Navigator.of(context).push<Uint8List>(MaterialPageRoute(
+        builder: (_) => AlignScreen(after: original, before: _beforeBytes, beforeUrl: _savedBefore?.url),
+      ));
+      if (!mounted) return;
+      if (aligned != null) photo = aligned;
+    }
+    final before = _beforeBytes;
+    setState(() {
+      _photo = photo;
+      _change = before == null ? null : changePercent(before, photo);
+    });
   }
 
   @override
@@ -182,6 +256,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
           _video = null;
         }
       });
+      if (!before && _mode == CheckinMode.beforeAfter) {
+        _afterOriginal = prepared;
+        _change = null;
+        await _alignAfter();
+      }
     } on PhotoException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -282,16 +361,20 @@ class _CheckInScreenState extends State<CheckInScreen> {
   Uint8List? _beforeImage;
 
   Future<void> _submit() => _run(() async {
-        await widget.rooms.checkIn(widget.roomId, photo: _photo, video: _video, note: _note.text.trim());
+        await widget.rooms.checkIn(widget.roomId,
+            photo: _photo,
+            video: _video,
+            note: _note.text.trim(),
+            changePct: _mode == CheckinMode.beforeAfter ? _change : null);
         if (mounted) Navigator.of(context).pop(true);
       });
 
   bool get _canSubmit {
-    if (_busy) return false;
+    if (_busy || !_placeOk) return false;
     return switch (_mode) {
       CheckinMode.light => _note.text.trim().isNotEmpty,
       CheckinMode.result => _checked && (_photo != null || _video != null),
-      CheckinMode.beforeAfter => _checked && _photo != null && _savedBefore != null,
+      CheckinMode.beforeAfter => _checked && _photo != null && _savedBefore != null && !_tooSimilar,
     };
   }
 
@@ -309,6 +392,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               children: [
+                if (_place != null && !_beforeStep) _placeCard(_place!),
                 ...switch (_mode) {
                   CheckinMode.light => _light(),
                   CheckinMode.result => _result(),
@@ -509,17 +593,27 @@ class _CheckInScreenState extends State<CheckInScreen> {
   List<Widget> _after() {
     final before = _savedBefore!;
     return [
-      Text(_tidy ? '정리를 마쳤으면 같은 자리를 다시 찍어 주세요.' : '다 했으면 한 장 더 찍어 주세요.',
+      Text(_tidy ? '정리를 마쳤으면 전 사진과 같은 자리에서 다시 찍어 주세요.' : '다 했으면 전 사진과 같은 자리에서 한 장 더 찍어 주세요.',
           style: TextStyle(fontSize: 15, color: JdColors.subtle)),
       const SizedBox(height: 12),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _halfShot('전', before.note, memory: _beforeImage, url: before.url)),
+          Expanded(child: _halfShot('전', before.note, memory: _beforeBytes, url: before.url)),
           const SizedBox(width: 8),
           Expanded(child: _halfShot('후', _note.text.trim(), memory: _photo)),
         ],
       ),
+      if (_change != null) _changeResult(_change!),
+      if (_photo != null && _hasBeforeImage)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _busy ? null : _alignAfter,
+            icon: const Icon(Icons.crop_rotate, size: 18),
+            label: const Text('구도 다시 맞추기'),
+          ),
+        ),
       const SizedBox(height: 12),
       _shotButtons(
         pick: () => _choosePhoto(),
@@ -534,6 +628,86 @@ class _CheckInScreenState extends State<CheckInScreen> {
       _doneCheck(),
       _submitButton('인증 저장'),
     ];
+  }
+
+  /// 전후 변화량 결과. 거의 같으면 다시 찍어 달라고 한다.
+  Widget _changeResult(int pct) {
+    final low = pct < minChangePct;
+    final color = low ? Theme.of(context).colorScheme.error : JdColors.together;
+    return Container(
+      key: const Key('changeResult'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: ShapeDecoration(
+        color: low ? color.withValues(alpha: 0.08) : JdColors.togetherTint,
+        shape: JdShapes.soft,
+      ),
+      child: Row(
+        children: [
+          Icon(low ? Icons.error_outline : Icons.auto_awesome, color: color, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              low ? '전 사진과 거의 같아요. 다 한 뒤의 모습을 찍어 주세요.' : '변화 $pct% · 달라진 게 잘 보여요',
+              style: TextStyle(fontWeight: FontWeight.w700, color: low ? color : JdColors.togetherText),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 장소 인증: 방장이 정한 장소 근처인지 서버에 확인한다.
+  Widget _placeCard(RoomPlace place) {
+    final check = _placeCheck;
+    final ok = check?.ok ?? false;
+    final String status;
+    if (ok) {
+      status = '${place.name} 확인됐어요 (${distanceLabel(check!.distance)}). 30분 안에 인증해 주세요.';
+    } else if (check != null) {
+      status = '${place.name}에서 ${distanceLabel(check.distance)} 떨어져 있어요. ${place.radius}m 안에서 다시 확인해 주세요.';
+    } else {
+      status = '이 방은 ${place.name} 근처(${place.radius}m 안)에서만 인증할 수 있어요.';
+    }
+    return Container(
+      key: const Key('placeCard'),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: ShapeDecoration(
+        color: ok ? JdColors.togetherTint : JdColors.panel,
+        shape: PixelBorder(step: 3, steps: 2, side: BorderSide(color: ok ? JdColors.together : JdColors.seamDark, width: 1.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(ok ? Icons.where_to_vote_rounded : Icons.place_rounded, color: JdColors.together),
+              const SizedBox(width: 8),
+              Expanded(child: Text('장소 인증 · ${place.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(status, key: const Key('placeStatus'), style: const TextStyle(fontSize: 14)),
+          if (_placeError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_placeError!, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.error)),
+            ),
+          if (!ok) ...[
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              onPressed: _locating || _busy ? null : _checkPlace,
+              icon: const Icon(Icons.my_location),
+              label: Text(_locating ? '위치 찾는 중...' : '내 위치 확인'),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text('위치는 거리 확인에만 쓰고, 친구들에게는 장소 이름만 보여요.',
+              style: TextStyle(fontSize: 12, color: JdColors.subtle)),
+        ],
+      ),
+    );
   }
 
   /// 전후 사진 버튼: 휴대폰이면 "찍기"를 앞에, 앨범 고르기를 옆에 둔다.

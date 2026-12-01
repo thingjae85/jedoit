@@ -41,8 +41,9 @@ class FeedCard extends StatelessWidget {
               ],
             ),
           ),
+          if (item.placeName != null || item.togetherWith.isNotEmpty) PlaceLine(item: item),
           if (item.isBeforeAfter)
-            BeforeAfterPager(item: item)
+            BeforeAfterSlider(item: item)
           else if (item.media == FeedMedia.video && item.mediaUrl != null)
             FeedVideo(url: item.mediaUrl!, sound: item.videoSound)
           else if (item.media == FeedMedia.photo && item.mediaUrl != null)
@@ -268,104 +269,204 @@ class _CollageTile extends StatelessWidget {
   }
 }
 
-/// 전후 인증: 옆으로 넘겨 전·후 사진과 각자의 한 줄을 본다.
-class BeforeAfterPager extends StatefulWidget {
-  const BeforeAfterPager({super.key, required this.item});
+/// 장소 인증 줄: "헬스장에서 인증" 또는 같은 장소에서 함께 인증한 친구들
+class PlaceLine extends StatelessWidget {
+  const PlaceLine({super.key, required this.item});
   final FeedItem item;
 
   @override
-  State<BeforeAfterPager> createState() => _BeforeAfterPagerState();
+  Widget build(BuildContext context) {
+    final pals = item.togetherWith;
+    final together = pals.isNotEmpty;
+    final names = pals.length <= 2 ? pals.join(', ') : '${pals.take(2).join(', ')} 외 ${pals.length - 2}명';
+    final text = together
+        ? '$names${_withParticle(pals.length <= 2 ? pals.last : '명')} 같이 했어요${item.placeName == null ? '' : ' · ${item.placeName}'}'
+        : '${item.placeName}에서 인증';
+    return Container(
+      key: const Key('placeLine'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: ShapeDecoration(
+        color: together ? JdColors.together : JdColors.togetherTint,
+        shape: JdShapes.soft,
+      ),
+      child: Row(
+        children: [
+          Icon(together ? Icons.groups_rounded : Icons.place_rounded,
+              size: 18, color: together ? Colors.white : JdColors.together),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w700, color: together ? Colors.white : JdColors.togetherText)),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _BeforeAfterPagerState extends State<BeforeAfterPager> {
-  final _controller = PageController();
-  int _page = 0;
+/// '민지' → '민지와', '준호' → '준호와', '태준' → '태준과'
+String _withParticle(String word) {
+  if (word.isEmpty) return word;
+  final c = word.runes.last;
+  if (c < 0xAC00 || c > 0xD7A3) return '와';
+  return (c - 0xAC00) % 28 == 0 ? '와' : '과';
+}
+
+/// 걸린 시간을 짧게: 42분, 1시간 5분, 3시간
+String elapsedLabel(Duration d) {
+  if (d.inMinutes < 1) return '1분 안에';
+  if (d.inHours < 1) return '${d.inMinutes}분 만에';
+  final m = d.inMinutes % 60;
+  if (d.inHours >= 3 || m == 0) return '${d.inHours}시간 만에';
+  return '${d.inHours}시간 $m분 만에';
+}
+
+/// 전후 인증: 가운데 막대를 밀어 전 사진에서 후 사진으로 바꿔 본다.
+/// 아래에는 걸린 시간·변화량과 전·후 한 줄을 함께 보여 준다.
+class BeforeAfterSlider extends StatefulWidget {
+  const BeforeAfterSlider({super.key, required this.item});
+  final FeedItem item;
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  State<BeforeAfterSlider> createState() => _BeforeAfterSliderState();
+}
+
+class _BeforeAfterSliderState extends State<BeforeAfterSlider> {
+  /// 막대 위치 (0 = 전부 후, 1 = 전부 전)
+  double _split = 0.5;
+
+  void _move(double dx, double width) => setState(() => _split = (dx / width).clamp(0.0, 1.0));
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      ('전', widget.item.beforeUrl!, widget.item.beforeNote),
-      ('후', widget.item.mediaUrl!, widget.item.note),
+    final item = widget.item;
+    final elapsed = item.elapsed;
+    final tags = [
+      if (elapsed != null) (Icons.timer_outlined, elapsedLabel(elapsed)),
+      if (item.changePct != null) (Icons.auto_awesome, '변화 ${item.changePct}%'),
     ];
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AspectRatio(
           aspectRatio: 4 / 3,
-          child: Stack(
-            children: [
-              PageView(
-                key: const Key('beforeAfterPager'),
-                controller: _controller,
-                onPageChanged: (p) => setState(() => _page = p),
+          child: LayoutBuilder(builder: (context, box) {
+            final w = box.maxWidth;
+            final x = w * _split;
+            return GestureDetector(
+              key: const Key('beforeAfterSlider'),
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragUpdate: (d) => _move(d.localPosition.dx, w),
+              onTapDown: (d) => _move(d.localPosition.dx, w),
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  for (final (label, url, _) in pages)
-                    Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _NetImage(url),
-                        Positioned(
-                          left: 12,
-                          top: 12,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                            decoration: const ShapeDecoration(color: Colors.black54, shape: JdShapes.tag),
-                            child: Text(label,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                          ),
-                        ),
-                      ],
+                  _NetImage(item.mediaUrl!),
+                  ClipRect(
+                    clipper: _LeftClipper(_split),
+                    child: _NetImage(item.beforeUrl!),
+                  ),
+                  Positioned(left: 12, top: 12, child: _SideTag('전', visible: _split > 0.12)),
+                  Positioned(right: 12, top: 12, child: _SideTag('후', visible: _split < 0.88)),
+                  Positioned(
+                    left: x - 1.5,
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 3, color: Colors.white),
+                  ),
+                  Positioned(
+                    left: x - 18,
+                    top: box.maxHeight / 2 - 18,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 6)],
+                      ),
+                      child: Icon(Icons.compare_arrows, size: 22, color: JdColors.together),
                     ),
+                  ),
                 ],
               ),
-              Positioned(
-                bottom: 10,
-                left: 0,
-                right: 0,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < pages.length; i++)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: i == _page ? Colors.white : Colors.white54,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            );
+          }),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${pages[_page].$1}  ',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: JdColors.together)),
-              Expanded(
-                child: Text(
-                  (pages[_page].$3 ?? '').isEmpty ? (_page == 0 ? '옆으로 넘겨서 후 사진을 보세요' : '') : pages[_page].$3!,
-                  key: const Key('beforeAfterNote'),
-                  style: const TextStyle(fontSize: 15),
-                ),
-              ),
-            ],
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (icon, label) in tags)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: ShapeDecoration(color: JdColors.togetherChip, shape: JdShapes.tag),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 14, color: JdColors.togetherText),
+                        const SizedBox(width: 4),
+                        Text(label,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: JdColors.togetherText)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
+        for (final (label, note, key) in [
+          ('전', item.beforeNote, 'beforeNote'),
+          ('후', item.note, 'afterNote'),
+        ])
+          if ((note ?? '').isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$label  ', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: JdColors.together)),
+                  Expanded(child: Text(note!, key: Key(key), style: const TextStyle(fontSize: 15))),
+                ],
+              ),
+            ),
       ],
     );
   }
+}
+
+/// 왼쪽부터 [fraction]만큼만 보이게 자른다.
+class _LeftClipper extends CustomClipper<Rect> {
+  const _LeftClipper(this.fraction);
+  final double fraction;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width * fraction, size.height);
+
+  @override
+  bool shouldReclip(_LeftClipper old) => old.fraction != fraction;
+}
+
+class _SideTag extends StatelessWidget {
+  const _SideTag(this.label, {required this.visible});
+  final String label;
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 150),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: const ShapeDecoration(color: Colors.black54, shape: JdShapes.tag),
+          child: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+        ),
+      );
 }
 
 /// 5초 미만 동영상: 눌러서 재생하고 반복한다. 올린 사람이 소리를 켜 두었으면 소리와 함께,
