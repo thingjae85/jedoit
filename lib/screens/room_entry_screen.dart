@@ -41,6 +41,7 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
   ChallengeKind _kind = ChallengeKind.tidy;
   final _title = TextEditingController(text: ChallengeKind.tidy.defaultTitle);
   int _days = 3;
+  bool _captureOnly = false;
   String? _error;
 
   bool get _restart => widget.restartFrom != null;
@@ -124,7 +125,8 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
           ? await widget.rooms.restart(prev.id, nick, mode: _mode, kind: _kind, title: _title.text.trim(), days: _days)
           : _joining
               ? await widget.rooms.join(_code.text.trim().toUpperCase(), nick)
-              : await widget.rooms.create(nick, mode: _mode, kind: _kind, title: _title.text.trim(), days: _days);
+              : await widget.rooms.create(nick, mode: _mode, kind: _kind, title: _title.text.trim(), days: _days,
+                  captureOnly: _mode != CheckinMode.light && _captureOnly);
       if (mounted) Navigator.of(context).pop(id);
     } catch (e) {
       if (!mounted) return;
@@ -323,6 +325,16 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
         child: Text(_mode.description, style: TextStyle(fontSize: 13, color: JdColors.subtle)),
       ),
+      // 다시 하기 방은 지난 회차 설정을 서버가 그대로 따른다.
+      if (_mode != CheckinMode.light && !_restart)
+        SwitchListTile(
+          key: const Key('captureOnly'),
+          value: _captureOnly,
+          onChanged: _busy ? null : (v) => setState(() => _captureOnly = v),
+          title: const Text('바로 찍은 것만 받기'),
+          subtitle: const Text('휴대폰에서는 앨범 대신 카메라로 그 자리에서 찍어 올려요. 컴퓨터에서는 지금처럼 파일을 골라요.'),
+          contentPadding: EdgeInsets.zero,
+        ),
       const SizedBox(height: 22),
       _nicknameField(),
     ];
