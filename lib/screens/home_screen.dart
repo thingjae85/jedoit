@@ -25,6 +25,7 @@ import '../widgets/pixel_ui.dart';
 import '../widgets/profile_photo.dart';
 import '../widgets/skin.dart';
 import '../widgets/space_view.dart';
+import '../widgets/wide_layout.dart';
 import 'decor_screen.dart';
 import 'mission_screen.dart';
 import 'records_screen.dart';
@@ -262,7 +263,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final invite = widget.drafts?.invite;
     // 방금 로그인했는데 이미 참여 중인 방이 있으면, 초대받은 게 아닌 한 목록을 먼저 보여 준다.
     if (!wasSignedIn && invite == null && _joined.isNotEmpty) return;
-    final roomId = await Navigator.of(context).push<String>(
+    final roomId = await _nav.push<String>(
       MaterialPageRoute(
         builder: (_) => RoomEntryScreen(rooms: widget.rooms!, inviteCode: invite),
       ),
@@ -275,7 +276,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// 참여 중인 방 하나를 연다.
   Future<void> _openRoom(String roomId) async {
     if (!await _readyForChallenge() || !mounted) return;
-    await Navigator.of(context).push<void>(
+    await _nav.push<void>(
       MaterialPageRoute(
           builder: (_) => RoomScreen(rooms: widget.rooms!, roomId: roomId)),
     );
@@ -331,7 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openMission(Mission mission, {DiscoveryTheme? theme}) async {
     final before = _records.length;
-    final saved = await Navigator.of(context).push<MissionRecord>(
+    final saved = await _nav.push<MissionRecord>(
       MaterialPageRoute(
         builder: (_) => MissionScreen(
             mission: mission, repository: widget.repository, theme: theme, pickPhoto: widget.pickPhoto),
@@ -464,7 +465,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openDecor(SpaceState state, String roomId, bool night) async {
-    await Navigator.of(context).push<void>(
+    await _nav.push<void>(
       MaterialPageRoute(
         builder: (_) => DecorScreen(
           store: _space,
@@ -646,7 +647,13 @@ class _HomeScreenState extends State<HomeScreen> {
     _selectTab(_recordsTab);
   }
 
+  /// 넓은 화면이면 탭 줄 오른쪽 자리의 내비게이터, 아니면 앱 내비게이터.
+  final _content = GlobalKey<NavigatorState>();
+  bool _wide = false;
+  NavigatorState get _nav => (_wide ? _content.currentState : null) ?? Navigator.of(context);
+
   void _selectTab(int index) {
+    _content.currentState?.popUntil((r) => r.isFirst);
     if (index != _recordsTab) _recordsDay = null;
     if (index == _challengeTab) _loadRoom();
     if (index == _homeTab) _refreshCount();
@@ -674,9 +681,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onSignIn: _signIn,
           onDelete: _requestDeletion),
     };
-    return Scaffold(
-      body: SeaBackdrop(child: body),
-      bottomNavigationBar: NavigationBar(
+    final bar = NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: _selectTab,
         destinations: JdColors.ocean
@@ -708,8 +713,27 @@ class _HomeScreenState extends State<HomeScreen> {
               selectedIcon: Icon(Icons.person),
               label: '마이'),
         ],
-      ),
-    );
+      );
+    return LayoutBuilder(builder: (context, c) {
+      _wide = isWide(c);
+      if (!_wide) return Scaffold(body: SeaBackdrop(child: body), bottomNavigationBar: bar);
+      // 넓은 화면: 탭 줄을 왼쪽에 늘 세우고, 방·미션처럼 여는 화면도 그 오른쪽 자리에서 연다.
+      return Scaffold(
+        body: Row(
+          children: [
+            SideTabs(bar: bar, extended: c.maxWidth >= kExtendedSideBreakpoint),
+            Expanded(
+              child: ContentNavigator(
+                navigatorKey: _content,
+                body: SeaBackdrop(
+                  child: _tab == _homeTab ? body : ReadableWidth(maxWidth: _tab > _recordsTab ? 640 : 860, child: body),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   Widget _homeBody(BuildContext context) {
@@ -728,7 +752,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final night = isNightTime(now);
 
     return SafeArea(
-      child: ListView(
+      child: SplitList(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         children: [
           Row(
@@ -777,7 +801,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onTapBuddy: _chooseBuddy,
             onOpenLetter: _openLetter,
           ),
-          const SizedBox(height: 26),
+          const ColumnBreak(),
           const SectionTitle(title: '오늘의 미션', note: '하나만 해도 충분해요'),
           _MissionPanel(children: [
             for (final mission in widget.missionsFor(today))
@@ -827,7 +851,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
           ]),
           const SizedBox(height: 26),
-          _WeekStrip(
+          LeftColumnItem(
+            child: _WeekStrip(
             today: today,
             byDay: byDay,
             loadFailed: _loadFailed,
@@ -836,6 +861,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onRetry: _refreshCount,
             onOpenRecords: () => _selectTab(_recordsTab),
             onOpenDay: _openDay,
+            ),
           ),
           const SizedBox(height: 14),
           _LetterRow(onTap: _writeLetter),
@@ -881,27 +907,28 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             )
           else ...[
-            for (final j in _joined) ...[
-              _ChallengeCard(
-                room: j.summary,
-                members: j.members,
-                signedIn: true,
-                invited: false,
-                onTap: () => _openRoom(j.id),
-              ),
-              const SizedBox(height: 10),
-            ],
-            if (_joined.length < maxOpenRooms)
-              _ChallengeCard(
-                room: null,
-                another: _joined.isNotEmpty,
-                signedIn: widget.account!.signedIn,
-                invited: widget.drafts?.invite != null,
-                onTap: _newChallenge,
-              )
-            else
+            // 넓은 화면에서는 두 줄로 나란히 놓는다.
+            CardGrid(children: [
+              for (final j in _joined)
+                _ChallengeCard(
+                  room: j.summary,
+                  members: j.members,
+                  signedIn: true,
+                  invited: false,
+                  onTap: () => _openRoom(j.id),
+                ),
+              if (_joined.length < maxOpenRooms)
+                _ChallengeCard(
+                  room: null,
+                  another: _joined.isNotEmpty,
+                  signedIn: widget.account!.signedIn,
+                  invited: widget.drafts?.invite != null,
+                  onTap: _newChallenge,
+                ),
+            ]),
+            if (_joined.length >= maxOpenRooms)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: 14),
                 child: Text('챌린지는 한 번에 $maxOpenRooms개까지 함께할 수 있어요. 하나가 끝나면 새로 시작해 보세요.',
                     style: TextStyle(fontSize: 13, color: JdColors.subtle)),
               ),
@@ -913,15 +940,15 @@ class _HomeScreenState extends State<HomeScreen> {
               Text('결과를 보고, 같은 친구들과 바로 다시 할 수 있어요. 지난 챌린지는 모두 기록 탭에 있어요.',
                   style: TextStyle(fontSize: 13, color: JdColors.subtle)),
               const SizedBox(height: 10),
-              for (final j in _finished) ...[
-                _ChallengeCard(
-                  room: j.summary,
-                  signedIn: true,
-                  invited: false,
-                  onTap: () => _openRoom(j.id),
-                ),
-                const SizedBox(height: 10),
-              ],
+              CardGrid(children: [
+                for (final j in _finished)
+                  _ChallengeCard(
+                    room: j.summary,
+                    signedIn: true,
+                    invited: false,
+                    onTap: () => _openRoom(j.id),
+                  ),
+              ]),
             ],
           ],
         ],
