@@ -303,6 +303,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('넓은 화면에서는 탭이 왼쪽에 서고, 새로 여는 화면은 가운데 휴대폰 너비로 열린다', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    // 홈은 두 단: 미션 목록이 화면 오른쪽 절반에 있다.
+    expect(tester.getCenter(find.text('오늘의 미션')).dx, greaterThan(640));
+
+    await tester.tap(find.text('책상 한 구역 정리'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final page = tester.getSize(find.byType(Scaffold).last);
+    expect(page.width, lessThanOrEqualTo(640));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
+    expect(find.text('내 기록'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('홈 기록 불러오기에 실패하면 다시 시도할 수 있다', (tester) async {
     _useTallScreen(tester);
     final repo = _FailingRepository();

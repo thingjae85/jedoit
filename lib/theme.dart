@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'widgets/pixel_ui.dart';
+import 'widgets/wide_layout.dart';
 
 /// 화면 스킨. 마이 탭에서 고르고 기기에 저장한다.
 enum JdSkin {
@@ -405,6 +406,24 @@ ThemeData buildTheme() {
       shape: JdShapes.card,
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: JdColors.wood, linearTrackColor: JdColors.paperDeep),
+    // 넓은 화면에서 새로 여는 화면은 휴대폰 너비로 가운데에 연다.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: JdPageTransitionsBuilder(),
+      TargetPlatform.iOS: JdPageTransitionsBuilder(),
+      TargetPlatform.macOS: JdPageTransitionsBuilder(),
+      TargetPlatform.windows: JdPageTransitionsBuilder(),
+      TargetPlatform.linux: JdPageTransitionsBuilder(),
+      TargetPlatform.fuchsia: JdPageTransitionsBuilder(),
+    }),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: JdColors.paper,
+      indicatorColor: JdColors.woodLight,
+      indicatorShape: const PixelBorder(step: 3, steps: 2),
+      selectedLabelTextStyle: TextStyle(
+          fontFamily: kGameFont, fontSize: 12, fontWeight: FontWeight.w700, color: JdColors.ink),
+      unselectedLabelTextStyle: TextStyle(
+          fontFamily: kGameFont, fontSize: 12, fontWeight: FontWeight.w700, color: JdColors.faint),
+    ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: JdColors.paper,
       surfaceTintColor: Colors.transparent,

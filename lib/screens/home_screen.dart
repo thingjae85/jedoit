@@ -25,6 +25,7 @@ import '../widgets/pixel_ui.dart';
 import '../widgets/profile_photo.dart';
 import '../widgets/skin.dart';
 import '../widgets/space_view.dart';
+import '../widgets/wide_layout.dart';
 import 'decor_screen.dart';
 import 'mission_screen.dart';
 import 'records_screen.dart';
@@ -674,43 +675,63 @@ class _HomeScreenState extends State<HomeScreen> {
           onSignIn: _signIn,
           onDelete: _requestDeletion),
     };
+    final wide = isWideLayout(context);
+    if (!wide) {
+      return Scaffold(
+        body: SeaBackdrop(child: body),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: _selectTab,
+          destinations: [
+            for (final t in _tabs)
+              NavigationDestination(icon: t.icon(false), selectedIcon: t.icon(true), label: t.label),
+          ],
+        ),
+      );
+    }
+    // 넓은 화면: 탭은 왼쪽에 세로로, 홈이 아닌 탭은 읽기 좋은 너비로 가운데에 둔다.
     return Scaffold(
-      body: SeaBackdrop(child: body),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _selectTab,
-        destinations: JdColors.ocean
-            ? const [
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 0), selectedIcon: SeaTabIcon(index: 0, selected: true), label: '홈'),
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 1), selectedIcon: SeaTabIcon(index: 1, selected: true), label: '챌린지'),
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 2), selectedIcon: SeaTabIcon(index: 2, selected: true), label: '기록'),
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 3), selectedIcon: SeaTabIcon(index: 3, selected: true), label: '마이'),
-              ]
-            : const [
-          NavigationDestination(
-              icon: Icon(Icons.check_box_outlined),
-              selectedIcon: Icon(Icons.check_box),
-              label: '홈'),
-          NavigationDestination(
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups),
-              label: '챌린지'),
-          NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month),
-              label: '기록'),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: '마이'),
-        ],
+      body: SeaBackdrop(
+        child: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _tab,
+              onDestinationSelected: _selectTab,
+              labelType: NavigationRailLabelType.all,
+              backgroundColor: JdColors.ocean ? Colors.transparent : null,
+              groupAlignment: -0.85,
+              destinations: [
+                for (final t in _tabs)
+                  NavigationRailDestination(
+                    icon: t.icon(false),
+                    selectedIcon: t.icon(true),
+                    label: Text(t.label),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                  ),
+              ],
+            ),
+            VerticalDivider(width: 1, thickness: 1, color: JdColors.edge),
+            Expanded(
+              child: _tab == _homeTab
+                  ? body
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: body),
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  /// 아래 탭(좁은 화면)과 왼쪽 탭(넓은 화면)이 함께 쓰는 탭 목록.
+  static const _tabs = [
+    _TabItem('홈', 0, Icons.check_box_outlined, Icons.check_box),
+    _TabItem('챌린지', 1, Icons.groups_outlined, Icons.groups),
+    _TabItem('기록', 2, Icons.calendar_month_outlined, Icons.calendar_month),
+    _TabItem('마이', 3, Icons.person_outline, Icons.person),
+  ];
 
   Widget _homeBody(BuildContext context) {
     final now = DateTime.now();
@@ -727,10 +748,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final letters = _prefs.letters.where((l) => !l.opened && l.arrived(now)).toList();
     final night = isNightTime(now);
 
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        children: [
+    final top = <Widget>[
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -777,7 +795,8 @@ class _HomeScreenState extends State<HomeScreen> {
             onTapBuddy: _chooseBuddy,
             onOpenLetter: _openLetter,
           ),
-          const SizedBox(height: 26),
+    ];
+    final missionList = <Widget>[
           const SectionTitle(title: '오늘의 미션', note: '하나만 해도 충분해요'),
           _MissionPanel(children: [
             for (final mission in widget.missionsFor(today))
@@ -826,7 +845,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 hint: _prefs.customMissions.isEmpty ? '매일 하고 싶은 걸 2개까지 넣어 둘 수 있어요.' : null,
               ),
           ]),
-          const SizedBox(height: 26),
+    ];
+    final weekList = <Widget>[
           _WeekStrip(
             today: today,
             byDay: byDay,
@@ -838,7 +858,52 @@ class _HomeScreenState extends State<HomeScreen> {
             onOpenDay: _openDay,
           ),
           const SizedBox(height: 14),
-          _LetterRow(onTap: _writeLetter),
+    ];
+    final letter = _LetterRow(onTap: _writeLetter);
+
+    if (isWideLayout(context)) {
+      // 넓은 화면: 왼쪽엔 내 공간과 이번 주, 오른쪽엔 오늘 할 미션을 나란히 둔다.
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(28, 16, 28, 28),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 11,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...top, const SizedBox(height: 26), ...weekList],
+                ),
+              ),
+              const SizedBox(width: 28),
+              Expanded(
+                flex: 9,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 52),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [...missionList, const SizedBox(height: 26), letter],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        children: [
+          ...top,
+          const SizedBox(height: 26),
+          ...missionList,
+          const SizedBox(height: 26),
+          ...weekList,
+          const SizedBox(height: 14),
+          letter,
         ],
       ),
     );
@@ -928,6 +993,19 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+/// 탭 하나의 이름과 아이콘. 바다 스킨이면 도트 아이콘을 쓴다.
+class _TabItem {
+  const _TabItem(this.label, this.index, this.outlined, this.filled);
+  final String label;
+  final int index;
+  final IconData outlined;
+  final IconData filled;
+
+  Widget icon(bool selected) => JdColors.ocean
+      ? SeaTabIcon(index: index, selected: selected)
+      : Icon(selected ? filled : outlined);
 }
 
 const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
