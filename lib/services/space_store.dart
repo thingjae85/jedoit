@@ -6,33 +6,67 @@ import '../models/buddy.dart';
 import '../models/decor.dart';
 import '../models/mission.dart';
 
-/// 내가 직접 추가하는 미션은 2개까지.
-const maxCustomMissions = 2;
+/// 직접 만들어 둘 수 있는 미션 수. 그날 할 미션은 오늘의 미션에 5개까지 들어간다.
+const maxCustomMissions = 12;
 const customMissionTitleMax = 20;
 
-/// 미래의 나에게 쓴 편지. 쓴 날로부터 일주일 뒤 방 우편함에 도착한다.
+/// 미래의 나에게 쓴 편지. 정한 날까지 봉인됐다가 방 우편함과 편지함에 도착한다.
 class FutureLetter {
-  const FutureLetter({required this.id, required this.text, required this.writtenAt, this.opened = false});
+  FutureLetter({
+    required this.id,
+    required this.text,
+    required this.writtenAt,
+    this.title = '',
+    DateTime? arrivesAt,
+    this.opened = false,
+  }) : arrivesAt = arrivesAt ?? writtenAt.add(delay);
 
+  /// 예전 편지의 기본 도착 기간.
   static const delay = Duration(days: 7);
 
+  /// 고를 수 있는 도착 기간(일).
+  static const choices = [7, 30, 100];
+
   final String id;
+  final String title;
   final String text;
   final DateTime writtenAt;
+  final DateTime arrivesAt;
   final bool opened;
 
-  DateTime get arrivesAt => writtenAt.add(delay);
   bool arrived(DateTime now) => !now.isBefore(arrivesAt);
 
-  FutureLetter open() => FutureLetter(id: id, text: text, writtenAt: writtenAt, opened: true);
+  /// 쓴 날부터 도착하는 날까지 며칠.
+  int get days => DateTime.utc(arrivesAt.year, arrivesAt.month, arrivesAt.day)
+      .difference(DateTime.utc(writtenAt.year, writtenAt.month, writtenAt.day))
+      .inDays;
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'text': text, 'writtenAt': writtenAt.toIso8601String(), 'opened': opened};
+  /// 도착까지 남은 날 (오늘 도착이면 0).
+  int daysLeft(DateTime now) {
+    final d = DateTime.utc(arrivesAt.year, arrivesAt.month, arrivesAt.day)
+        .difference(DateTime.utc(now.year, now.month, now.day))
+        .inDays;
+    return d < 0 ? 0 : d;
+  }
+
+  FutureLetter open() =>
+      FutureLetter(id: id, title: title, text: text, writtenAt: writtenAt, arrivesAt: arrivesAt, opened: true);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        if (title.isNotEmpty) 'title': title,
+        'text': text,
+        'writtenAt': writtenAt.toIso8601String(),
+        'arrivesAt': arrivesAt.toIso8601String(),
+        'opened': opened,
+      };
 
   factory FutureLetter.fromJson(Map<String, dynamic> j) => FutureLetter(
         id: j['id'] as String,
+        title: (j['title'] as String?) ?? '',
         text: j['text'] as String,
         writtenAt: DateTime.parse(j['writtenAt'] as String),
+        arrivesAt: j['arrivesAt'] == null ? null : DateTime.parse(j['arrivesAt'] as String),
         opened: (j['opened'] as bool?) ?? false,
       );
 }
@@ -58,6 +92,7 @@ class SpacePrefs {
   /// [kBuddies]의 id ('bear', 'hamster', 'shark')
   final String buddy;
 
+  /// 직접 만든 미션 (반복 방식 포함).
   final List<Mission> customMissions;
 
   /// 오늘의 발견에서 '다른 걸로'를 누른 날 (yyyy-mm-dd).
@@ -92,8 +127,9 @@ class SpaceStore {
       final raw = p.getString(customKey);
       if (raw != null) {
         for (final item in jsonDecode(raw) as List) {
-          final m = item as Map<String, dynamic>;
-          custom.add(Mission.custom(m['id'] as String, m['title'] as String));
+          try {
+            custom.add(Mission.fromCustomJson(item as Map<String, dynamic>));
+          } catch (_) {}
         }
       }
     } catch (_) {}
@@ -161,7 +197,7 @@ class SpaceStore {
     await p.setString(
       customKey,
       jsonEncode([
-        for (final m in missions.take(maxCustomMissions)) {'id': m.id, 'title': m.title}
+        for (final m in missions.take(maxCustomMissions)) m.toCustomJson()
       ]),
     );
   }

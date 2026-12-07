@@ -150,16 +150,34 @@ void main() {
     expect(back.text, '안녕');
   });
 
-  test('내 미션은 2개까지 저장되고 깨진 값은 무시한다', () async {
+  test('내 미션은 반복 방식까지 저장되고, 예전 형식과 깨진 값도 읽는다', () async {
     final store = SpaceStore();
     await store.saveCustomMissions([
-      Mission.custom('custom:1', '영양제 먹기'),
-      Mission.custom('custom:2', '일기 한 줄'),
-      Mission.custom('custom:3', '세 번째'),
+      Mission.custom(id: 'custom:1', title: '영양제 먹기'),
+      Mission.custom(
+          id: 'custom:2',
+          title: '일기 한 줄',
+          category: MissionCategory.journal,
+          proof: ProofType.journal,
+          repeat: const MissionRepeat.weekdays({1, 3})),
+      for (var i = 3; i <= maxCustomMissions + 2; i++) Mission.custom(id: 'custom:$i', title: '미션 $i'),
     ]);
     final prefs = await store.load();
-    expect(prefs.customMissions.map((m) => m.title), ['영양제 먹기', '일기 한 줄']);
-    expect(prefs.customMissions.first.kind, MissionKind.custom);
+    expect(prefs.customMissions.length, maxCustomMissions);
+    expect(prefs.customMissions.first.isCustom, isTrue);
+    final diary = prefs.customMissions[1];
+    expect(diary.category, MissionCategory.journal);
+    expect(diary.proof, ProofType.journal);
+    expect(diary.repeat!.dueOn(DateTime(2026, 12, 7)), isTrue, reason: '월요일');
+    expect(diary.repeat!.dueOn(DateTime(2026, 12, 8)), isFalse, reason: '화요일');
+
+    // 예전 형식 {id, title}은 매일 하는 바로 완료 미션으로 읽는다.
+    SharedPreferences.setMockInitialValues(
+        {SpaceStore.customKey: '[{"id":"custom:9","title":"예전 미션"}]'});
+    final legacy = (await SpaceStore().load()).customMissions.single;
+    expect(legacy.title, '예전 미션');
+    expect(legacy.proof, ProofType.quick);
+    expect(legacy.repeat!.kind, 'daily');
 
     SharedPreferences.setMockInitialValues({SpaceStore.customKey: '깨진 값', SpaceStore.buddyKey: '고양이'});
     final broken = await SpaceStore().load();
@@ -451,56 +469,91 @@ void main() {
     final theme = discoveryThemeFor(today);
     expect(find.text('주제: ${theme.title}'), findsOneWidget);
 
-    // 다른 걸로는 하루 한 번만.
-    await tester.tap(find.text('다른 걸로'));
-    await tester.pumpAndSettle();
-    final rerolled = discoveryThemeFor(today, rerolled: true);
-    expect(find.text('주제: ${rerolled.title}'), findsOneWidget);
-    expect(find.text('다른 걸로'), findsNothing);
-
     await tester.tap(find.text('오늘의 발견'));
     await tester.pumpAndSettle();
-    expect(find.text('오늘의 주제: ${rerolled.title}'), findsOneWidget);
-    await tester.tap(find.text('발견한 거 찍기'));
+    expect(find.text('오늘의 주제: ${theme.title}'), findsOneWidget);
+    // 다른 주제는 하루 한 번만.
+    await tester.tap(find.text('다른 주제'));
     await tester.pumpAndSettle();
-    expect(find.text('사진 빼기'), findsOneWidget);
+    final rerolled = discoveryThemeFor(today, rerolled: true);
+    expect(find.text('오늘의 주제: ${rerolled.title}'), findsOneWidget);
+    expect(find.text('다른 주제'), findsNothing);
+
+    await tester.tap(find.text('앨범'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('사진 빼기'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resultDone')));
     await tester.pumpAndSettle();
 
     final saved = (await repo.loadAll()).single;
     expect(saved.missionId, 'discovery');
     expect(saved.theme, rerolled.id);
     expect(saved.hasPhoto, isTrue);
+    expect(saved.proof, 'photo');
     expect(find.textContaining('상자를 치웠어요'), findsOneWidget);
     expect(find.textContaining('사진이 벽 액자에 걸렸어요'), findsOneWidget);
+    expect(find.text('주제: ${rerolled.title}'), findsNothing, reason: '한 미션은 완료로 보인다');
   });
 
-  testWidgets('내 미션을 추가하면 홈에 매일 나오고, 빼도 기록은 남는다', (tester) async {
+  testWidgets('사진 미션은 사진이나 글이 있어야 완료된다', (tester) async {
+    _useTallScreen(tester);
+    final repo = LocalRecordRepository();
+    await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('오늘의 발견'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.pumpAndSettle();
+    expect(find.text('사진을 찍거나 한 줄을 남겨 주세요'), findsOneWidget);
+    expect(await repo.loadAll(), isEmpty);
+    await tester.enterText(find.byType(TextField), '창가의 초록 화분');
+    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.pumpAndSettle();
+    expect((await repo.loadAll()).single.memo, '창가의 초록 화분');
+  });
+
+  testWidgets('내 미션을 만들면 오늘의 미션에 들어오고, 지워도 기록은 남는다', (tester) async {
     _useTallScreen(tester);
     final repo = LocalRecordRepository();
     await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('내 미션 추가'));
+    await tester.tap(find.text('미션 더하기'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '영양제 먹기');
-    await tester.tap(find.text('저장'));
+    await tester.tap(find.byKey(const ValueKey('pickerTab-내 미션')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('createCustom')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('customTitle')), '영양제 먹기');
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('customSave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('customSave')));
     await tester.pumpAndSettle();
     expect(find.text('영양제 먹기'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('planProgress'))).data, '0/4');
 
     await tester.tap(find.text('영양제 먹기'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '했어요'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resultDone')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('나중에')); // 첫 미션이면 꾸미기가 열렸다는 창
     await tester.pumpAndSettle();
     expect((await repo.loadAll()).single.title, '영양제 먹기');
+    expect(tester.widget<Text>(find.byKey(const Key('planProgress'))).data, '1/4');
 
-    await tester.tap(find.byTooltip('내 미션 빼기'));
+    // 내 미션 관리에서 지워도 오늘 한 기록은 그대로다.
+    await tester.tap(find.byKey(const Key('myMissions')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('빼기'));
+    await tester.tap(find.byTooltip('지우기'));
     await tester.pumpAndSettle();
-    expect(find.text('영양제 먹기'), findsNothing);
+    await tester.tap(find.text('지우기'));
+    await tester.pumpAndSettle();
+    expect((await SpaceStore().load()).customMissions, isEmpty);
     expect((await repo.loadAll()).length, 1);
   });
 
@@ -666,6 +719,8 @@ void main() {
     await tester.tap(find.text('물 한 잔 마시기'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resultDone')));
     await tester.pumpAndSettle();
     expect(find.text('꾸미기가 열렸어요!'), findsOneWidget);
     expect(find.textContaining('미리 사 둔 물건은 보관함에 있어요'), findsOneWidget);

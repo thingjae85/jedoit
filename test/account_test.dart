@@ -178,6 +178,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('했어요'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resultDone'))); // 완료 결과 화면
+    await tester.pumpAndSettle();
     await tester.tap(find.text('나중에')); // 첫 미션이면 꾸미기가 열렸다는 창
     await tester.pumpAndSettle();
 

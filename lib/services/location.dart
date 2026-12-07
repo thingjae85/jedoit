@@ -44,3 +44,23 @@ Future<GeoFix> currentFix() async {
 /// 거리를 읽기 쉽게: 85m, 1.2km
 String distanceLabel(int meters) =>
     meters < 1000 ? '${meters}m' : '${(meters / 1000).toStringAsFixed(meters < 10000 ? 1 : 0)}km';
+
+/// 산책 중 위치를 계속 받는다. 권한이 없거나 위치를 못 쓰면 [LocationException]을 낸다.
+/// 받은 좌표는 거리 계산에만 쓰고 저장하지 않는다.
+typedef PositionWatcher = Stream<GeoFix> Function();
+
+Stream<GeoFix> watchDevicePosition() async* {
+  if (!await Geolocator.isLocationServiceEnabled()) {
+    throw LocationException('휴대폰의 위치 서비스가 꺼져 있어요.');
+  }
+  var permission = await Geolocator.checkPermission();
+  if (permission == LocationPermission.denied) {
+    permission = await Geolocator.requestPermission();
+  }
+  if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+    throw LocationException('위치 권한이 없어 거리를 잴 수 없어요.');
+  }
+  yield* Geolocator.getPositionStream(
+    locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 3),
+  ).map((p) => GeoFix(lat: p.latitude, lng: p.longitude, accuracy: p.accuracy));
+}
