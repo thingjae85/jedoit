@@ -140,9 +140,11 @@ void main() {
         home: RoomScreen(rooms: _Rooms(), roomId: 'room-1', now: () => _now, autoRefresh: null)));
     await tester.pumpAndSettle();
 
-    final camera = find.byIcon(Icons.photo_camera_outlined);
+    // 참가자 목록은 방의 기록 탭에 있다.
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
+    final camera = find.descendant(of: find.bySemanticsLabel(RegExp('이 방 프로필 사진 바꾸기')), matching: find.byIcon(Icons.photo_camera_outlined));
     expect(find.text('참가자 1명'), findsOneWidget);
-    await tester.scrollUntilVisible(camera, 200, scrollable: find.byType(Scrollable).first);
     expect(find.bySemanticsLabel(RegExp('이 방 프로필 사진 바꾸기')), findsOneWidget);
     await tester.tap(camera);
     await tester.pumpAndSettle();

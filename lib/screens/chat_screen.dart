@@ -21,6 +21,7 @@ class ChatScreen extends StatefulWidget {
     this.rooms,
     this.members = const [],
     this.poll = const Duration(seconds: 10),
+    this.embedded = false,
   });
 
   final ChatService chat;
@@ -35,6 +36,9 @@ class ChatScreen extends StatefulWidget {
 
   /// 실시간 연결이 끊겨도 새 메시지를 받도록 한 번 더 확인하는 간격. null이면 끈다.
   final Duration? poll;
+
+  /// 방 화면의 채팅 탭 안에 넣을 때: 제목줄 없이 대화와 입력창만 그린다.
+  final bool embedded;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -425,6 +429,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return Column(
+        children: [
+          Expanded(child: _list()),
+          SafeArea(top: false, child: _inputBar()),
+        ],
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Column(

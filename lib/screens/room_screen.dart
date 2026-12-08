@@ -13,6 +13,7 @@ import '../services/profile_photos.dart';
 import '../services/room_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
+import '../widgets/challenge_list.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/place_setup.dart';
@@ -67,7 +68,7 @@ class RoomScreen extends StatefulWidget {
   State<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _RoomScreenState extends State<RoomScreen> {
+class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateMixin {
   RoomSummary? _summary;
   List<RoomMember> _members = [];
   List<MyCheckin> _mine = [];
@@ -96,6 +97,7 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _tabs.dispose();
     super.dispose();
   }
 
@@ -132,7 +134,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   /// 마지막으로 본 뒤 친구가 보낸 메시지 수를 센다. 못 세면 그대로 둔다.
   Future<void> _checkUnread() async {
-    if (!_chatOpen(_summary)) return;
+    if (!_chatOpen(_summary) || _tabs.index == _chatTab) return;
     try {
       if (_seenChatId == null) {
         try {
@@ -377,99 +379,304 @@ class _RoomScreenState extends State<RoomScreen> {
     return status != RoomStatus.cancelled && status != RoomStatus.expired;
   }
 
-  Future<void> _openChat() async {
-    final s = _summary;
-    setState(() => _unread = 0);
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => AvatarRoom(
-        roomId: widget.roomId,
-        child: ChatScreen(
-          chat: _chat,
-          roomId: widget.roomId,
-          rooms: widget.rooms,
-          title: s == null ? '챌린지' : '${s.challengeName} 챌린지',
-          members: _members,
-        ),
-      ),
-    ));
-    await _markChatSeen();
+  /// 방 안의 탭: 피드, 채팅, 기록
+  late final TabController _tabs = TabController(length: 3, vsync: this)..addListener(_onTab);
+  static const _feedTab = 0;
+  static const _chatTab = 1;
+
+  /// 채팅 탭을 한 번 열면 그 뒤로는 대화를 붙잡아 둔다(탭을 오가도 다시 불러오지 않게).
+  bool _chatBuilt = false;
+
+  void _onTab() {
+    if (_tabs.indexIsChanging) return;
+    if (_tabs.index == _chatTab) {
+      // 채팅을 보는 동안은 안 읽은 수를 세지 않는다.
+      _chatBuilt = true;
+      _unread = 0;
+    } else if (_tabs.previousIndex == _chatTab) {
+      _markChatSeen();
+    }
+    setState(() {});
+  }
+
+  /// 오늘(한국 날짜) 내 인증이 있는지
+  bool get _doneToday {
+    final today = kstDay(widget.now());
+    return _mine.any((c) => c.valid && sameDate(c.date, today));
+  }
+
+  /// 오늘 인증한 참가자
+  bool _memberDoneToday(RoomMember m) {
+    if (m.isMe) return _doneToday;
+    return _todayFeed().any((f) => f.nickname == m.nickname && f.nicknameNo == m.nicknameNo);
+  }
+
+  String _headerLine(RoomSummary s, RoomStatus status) {
+    final people = '참가자 ${_members.length}명';
+    return switch (status) {
+      RoomStatus.recruiting => '모집 중 · ${_members.length}/4명',
+      RoomStatus.scheduled => '시작 예정 · $people',
+      RoomStatus.active => '${roomDayNumber(s, widget.now()) ?? 1}일차 / ${s.days}일 · $people',
+      RoomStatus.finished => '${s.days}일 챌린지 끝 · $people',
+      _ => people,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final summary = _summary;
+    final status = summary?.statusAt(widget.now());
+    final me = _members.where((m) => m.isMe).firstOrNull;
+    final onChat = _tabs.index == _chatTab;
     return AvatarRoom(
       roomId: widget.roomId,
       child: Scaffold(
-      appBar: AppBar(
-        title: Text(summary == null
-            ? '챌린지'
-            : '${_round.round > 1 ? '${_round.round}회차 · ' : ''}${summary.challengeName} 챌린지'),
-        actions: [
-          if (_chatOpen(summary))
-            IconButton(
-              tooltip: _unread > 0 ? '단톡방 (안 읽은 메시지 $_unread개)' : '단톡방',
-              onPressed: _openChat,
-              icon: Badge(
-                isLabelVisible: _unread > 0,
-                label: Text(_unread > 99 ? '99+' : '$_unread'),
-                child: const Icon(Icons.chat_bubble_outline),
-              ),
+        appBar: AppBar(
+          titleSpacing: Navigator.of(context).canPop() ? 0 : null,
+          title: summary == null
+              ? const Text('챌린지')
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${_round.round > 1 ? '${_round.round}회차 · ' : ''}${summary.title}',
+                        key: const Key('roomTitle'), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(_headerLine(summary, status!),
+                        key: const Key('roomHeaderLine'),
+                        style: TextStyle(fontSize: 12, color: JdColors.subtle, fontWeight: FontWeight.w500)),
+                  ],
+                ),
+          actions: [
+            PopupMenuButton<String>(
+              key: const Key('roomMenu'),
+              tooltip: '더보기',
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (v) => switch (v) {
+                'refresh' => _load(),
+                'place' => _editPlace(),
+                'leave' => _leave(),
+                _ => null,
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'refresh', child: Text('새로고침')),
+                if (summary != null &&
+                    summary.isHost &&
+                    (status == RoomStatus.recruiting || status == RoomStatus.scheduled || status == RoomStatus.active))
+                  const PopupMenuItem(value: 'place', child: Text('인증 장소 정하기')),
+                if (summary != null && status != RoomStatus.finished && me != null)
+                  PopupMenuItem(
+                      value: 'leave', enabled: !_busy, child: Text('방 나가기', style: TextStyle(color: Colors.red.shade700))),
+              ],
             ),
-          IconButton(tooltip: '새로고침', onPressed: _load, icon: const Icon(Icons.refresh)),
-        ],
+          ],
+        ),
+        body: summary == null
+            ? Center(
+                child: _loadFailed
+                    ? TextButton.icon(
+                        onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('방 정보를 다시 불러오기'))
+                    : const CircularProgressIndicator(),
+              )
+            : SeaBackdrop(
+                child: Column(
+                  children: [
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: onChat ? _slimHeader(summary, status!) : _header(summary, status!),
+                    ),
+                    _tabBar(),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _tabs.index,
+                        children: [
+                          RefreshIndicator(onRefresh: _load, child: _feedView(summary, status, me)),
+                          _chatBuilt && _chatOpen(summary)
+                              ? ChatScreen(
+                                  chat: _chat,
+                                  roomId: widget.roomId,
+                                  rooms: widget.rooms,
+                                  title: '${summary.challengeName} 챌린지',
+                                  members: _members,
+                                  embedded: true,
+                                )
+                              : _chatOpen(summary)
+                                  ? const SizedBox.shrink()
+                                  : Center(
+                                      child: Text('이 방은 대화를 열 수 없어요', style: TextStyle(color: JdColors.subtle))),
+                          RefreshIndicator(onRefresh: _load, child: _recordView(summary, status)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+        bottomNavigationBar:
+            status == RoomStatus.active && _tabs.index == _feedTab ? _checkInBar() : null,
       ),
-      body: summary == null
-          ? Center(
-              child: _loadFailed
-                  ? TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('방 정보를 다시 불러오기'))
-                  : const CircularProgressIndicator(),
-            )
-          : SeaBackdrop(child: RefreshIndicator(onRefresh: _load, child: _body(context, summary))),
-      bottomNavigationBar: summary?.statusAt(widget.now()) == RoomStatus.active
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: SkinPrimaryButton(
+    );
+  }
+
+  /// 피드 아래에 고정: 아직이면 오늘 인증하기, 했으면 완료 상태.
+  Widget _checkInBar() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: JdColors.paper,
+        border: Border(top: BorderSide(color: JdColors.edge)),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          child: _doneToday
+              ? Container(
+                  key: const Key('checkedToday'),
+                  height: 52,
+                  decoration: ShapeDecoration(color: JdColors.cream, shape: JdShapes.key),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.check_circle_rounded, color: JdColors.leaf),
+                      const SizedBox(width: 8),
+                      const Text('오늘 인증을 완료했어요', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                )
+              : SkinPrimaryButton(
                   color: JdColors.together,
                   onPressed: _busy ? null : _openCheckIn,
                   icon: Icons.photo_camera_outlined,
                   label: '오늘 인증하기',
                 ),
-              ),
-            )
-          : null,
+        ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, RoomSummary s) {
-    final now = widget.now();
-    final status = s.statusAt(now);
-    final me = _members.where((m) => m.isMe).firstOrNull;
-    final showChecks = status != RoomStatus.recruiting;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      children: [
-        if (JdColors.ocean) ...[const SeaWaves(), const SizedBox(height: 12)],
-        Text(roomStatusTitle(status),
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-        const SizedBox(height: 4),
-        Text(_statusDetail(s, status), style: TextStyle(fontSize: 14, color: JdColors.subtle)),
-        const SizedBox(height: 18),
-        if (_chatOpen(s)) ...[
-          _ChatEntry(memberCount: _members.length, unread: _unread, onTap: _openChat),
-          const SizedBox(height: 16),
+  Widget _tabBar() {
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: JdColors.edge))),
+      child: TabBar(
+        controller: _tabs,
+        labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+        labelColor: JdColors.ink,
+        unselectedLabelColor: JdColors.subtle,
+        indicatorColor: JdColors.ink,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: Colors.transparent,
+        tabs: [
+          const Tab(text: '피드', height: 44),
+          Tab(
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('채팅'),
+                if (_unread > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    key: const Key('chatUnread'),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: ShapeDecoration(color: Colors.red.shade700, shape: const StadiumBorder()),
+                    child: Text(_unread > 99 ? '99+' : '$_unread',
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const Tab(text: '기록', height: 44),
         ],
+      ),
+    );
+  }
+
+  /// 방 위쪽: 공동 진행도 그래픽과 참가자별 오늘 인증.
+  Widget _header(RoomSummary s, RoomStatus status) {
+    final showProgress = status == RoomStatus.active || status == RoomStatus.finished;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showProgress)
+            _ProgressCard(summary: s)
+          else
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(roomStatusTitle(status),
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                  const SizedBox(height: 4),
+                  Text(_statusDetail(s, status), style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          _TodayMembers(
+            members: _members,
+            roomId: widget.roomId,
+            showChecks: status == RoomStatus.active,
+            doneOf: _memberDoneToday,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 채팅 중에는 진행도와 참가자를 한 줄로 줄여 대화 공간을 넓힌다.
+  Widget _slimHeader(RoomSummary s, RoomStatus status) {
+    final goal = s.goal ?? s.totalElements;
+    final ratio = goal <= 0 ? 0.0 : (s.earned / goal).clamp(0.0, 1.0).toDouble();
+    final active = status == RoomStatus.active;
+    final today = active ? _members.where(_memberDoneToday).length : 0;
+    return Padding(
+      key: const Key('slimHeader'),
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
+      child: Row(
+        children: [
+          Icon(Icons.groups_rounded, size: 18, color: JdColors.together),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              status == RoomStatus.active || status == RoomStatus.finished
+                  ? '함께 ${(ratio * 100).round()}% · ${s.earned}/$goal회${active ? ' · 오늘 $today/${_members.length}명 인증' : ''}'
+                  : roomStatusTitle(status),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: JdColors.subtle),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _feedView(RoomSummary s, RoomStatus status, RoomMember? me) {
+    final showChecks = status != RoomStatus.recruiting;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      children: [
         for (final invite in _invites)
           TogetherInviteCard(invite: invite, busy: _busy, onAnswer: (accept) => _answer(invite, accept)),
-        if (status == RoomStatus.recruiting) _InviteCard(code: s.inviteCode, link: inviteLink(kIsWeb ? Uri.base : Uri.parse(webAppUrl), s.inviteCode)),
-        if (status == RoomStatus.active || status == RoomStatus.finished) _ProgressCard(summary: s, feed: _feed, now: now),
-        if (status == RoomStatus.recruiting || status == RoomStatus.scheduled || status == RoomStatus.active)
+        if (status == RoomStatus.recruiting) ...[
+          _InviteCard(code: s.inviteCode, link: inviteLink(kIsWeb ? Uri.base : Uri.parse(webAppUrl), s.inviteCode)),
+          const SizedBox(height: 12),
+          if (s.isHost)
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: JdColors.together),
+              onPressed: _busy || _members.length < 2 ? null : _confirmStart,
+              child: Text(_members.length < 2 ? '2명 이상 모이면 시작할 수 있어요' : '이 인원으로 시작 확정'),
+            ),
+        ],
+        // 장소를 정했으면 모두에게 보이고, 아직이면 모집 중에만 방장에게 권한다(그 뒤로는 더보기 메뉴에서).
+        if ((status == RoomStatus.recruiting || status == RoomStatus.scheduled || status == RoomStatus.active) &&
+            (_place != null || (s.isHost && status == RoomStatus.recruiting)))
           RoomPlaceCard(place: _place, isHost: s.isHost, onEdit: _editPlace),
         if (showChecks) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: 4),
           Row(
             children: [
               const Text('방 피드', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
@@ -491,7 +698,9 @@ class _RoomScreenState extends State<RoomScreen> {
           if (_feed.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text('아직 인증이 없어요. 첫 인증을 올려 보세요!', style: TextStyle(color: JdColors.faint)),
+              child: Text(
+                  status == RoomStatus.scheduled ? '시작하면 친구들 인증이 여기에 올라와요.' : '아직 인증이 없어요. 첫 인증을 올려 보세요!',
+                  style: TextStyle(color: JdColors.faint)),
             ),
           for (final item in _feed)
             FeedCard(
@@ -501,8 +710,136 @@ class _RoomScreenState extends State<RoomScreen> {
               onReact: (r) => _react(item, r),
             ),
         ],
+        if (status == RoomStatus.finished && me != null) ...[
+          const SizedBox(height: 12),
+          _round.nextRoomId != null
+              ? FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: JdColors.together),
+                  onPressed: () => _openRoom(_round.nextRoomId!),
+                  icon: const Icon(Icons.arrow_forward),
+                  label: Text('${_round.round + 1}회차 방으로 가기'),
+                )
+              : FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: JdColors.together),
+                  onPressed: _busy ? null : () => _restart(s, me),
+                  icon: const Icon(Icons.replay),
+                  label: const Text('같은 친구들과 다시 하기'),
+                ),
+        ],
+      ],
+    );
+  }
+
+  /// 기록 탭: 일차별 인증 현황(실제 인증 날짜 기준), 참가자별 누적 인증, 내 인증 관리.
+  Widget _recordView(RoomSummary s, RoomStatus status) {
+    final now = widget.now();
+    final start = s.startsAt == null ? null : kstDay(s.startsAt!);
+    final today = kstDay(now);
+    final days = s.days;
+    final todayIndex = start == null ? -1 : today.difference(start).inDays;
+    // 참가자별로 인증한 날(일차). 피드의 실제 날짜로만 센다.
+    final daysOf = <String, Set<int>>{};
+    final perDay = List.filled(days, 0);
+    if (start != null) {
+      for (final f in _feed) {
+        final d = DateTime.utc(f.date.year, f.date.month, f.date.day).difference(start).inDays;
+        if (d < 0 || d >= days) continue;
+        perDay[d]++;
+        (daysOf['${f.nickname}#${f.nicknameNo}'] ??= {}).add(d);
+      }
+      for (final c in _mine) {
+        if (!c.valid) continue;
+        final d = DateTime.utc(c.date.year, c.date.month, c.date.day).difference(start).inDays;
+        final me = _members.where((m) => m.isMe).firstOrNull;
+        if (me != null && d >= 0 && d < days) (daysOf['${me.nickname}#${me.nicknameNo}'] ??= {}).add(d);
+      }
+    }
+    final members = s.activeCount;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      children: [
+        if (start == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text('챌린지가 시작되면 날마다 누가 인증했는지 여기에 쌓여요.', style: TextStyle(color: JdColors.subtle)),
+          )
+        else ...[
+          const Text('일차별 인증', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: const EdgeInsets.all(14),
+            child: days > 7
+                ? _DayGrid(perDay: perDay, members: members, todayIndex: todayIndex)
+                : Row(
+                    children: [
+                      for (var d = 0; d < days; d++) ...[
+                        if (d > 0) SizedBox(width: days > 3 ? 4 : 8),
+                        Expanded(
+                          child: _DayCell(
+                            key: Key('day$d'),
+                            compact: days > 3,
+                            label: days > 3 ? '${d + 1}일' : '${d + 1}일차',
+                            done: perDay[d],
+                            members: members,
+                            today: d == todayIndex,
+                            future: d > todayIndex,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Text('참가자 ${_members.length}명', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const Spacer(),
+            if (start != null) Text('누적 인증', style: TextStyle(fontSize: 12, color: JdColors.faint)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        for (final (i, m) in _members.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                if (m.isMe && ProfilePhotos.instance != null)
+                  _MyRoomAvatar(roomId: widget.roomId, member: m, index: i)
+                else
+                  FriendAvatar(name: m.nickname, index: i, size: 40, roomId: widget.roomId, nicknameNo: m.nicknameNo),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${m.displayName}${m.isMe ? ' (나)' : ''}', style: const TextStyle(fontSize: 15)),
+                      Text(
+                        '${m.isHost ? '방장' : '참가자'}${start != null ? ' · 인증 ${m.checkins}회' : ''}',
+                        style: TextStyle(fontSize: 12, color: JdColors.faint),
+                      ),
+                    ],
+                  ),
+                ),
+                if (start != null && days > 7)
+                  Text('${m.checkins} / $days',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.togetherText))
+                else if (start != null)
+                  // 실제로 인증한 날만 채운다(누적 횟수를 날짜처럼 그리지 않는다).
+                  for (var d = 0; d < days; d++) ...[
+                    SizedBox(width: days > 3 ? 3 : 6),
+                    CheckSquare(
+                      key: Key('memberDay-${m.displayName}-$d'),
+                      checked: daysOf['${m.nickname}#${m.nicknameNo}']?.contains(d) ?? false,
+                      color: JdColors.togetherFill,
+                      size: days > 3 ? 18 : 26,
+                    ),
+                  ],
+              ],
+            ),
+          ),
         if (_mine.isNotEmpty) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           const Text('내 인증', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           for (final c in _mine)
@@ -538,74 +875,6 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             ),
         ],
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Text('참가자 ${_members.length}명', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-            const Spacer(),
-            if (showChecks) Text('${s.days}일 인증', style: TextStyle(fontSize: 12, color: JdColors.faint)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        for (final (i, m) in _members.indexed)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                if (m.isMe && ProfilePhotos.instance != null)
-                  _MyRoomAvatar(roomId: widget.roomId, member: m, index: i)
-                else
-                  FriendAvatar(name: m.nickname, index: i, size: 44, roomId: widget.roomId, nicknameNo: m.nicknameNo),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${m.displayName}${m.isMe ? ' (나)' : ''}', style: const TextStyle(fontSize: 15)),
-                      Text(
-                        '${m.isHost ? '방장' : '참가자'}${showChecks ? ' · 인증 ${m.checkins}회' : ''}',
-                        style: TextStyle(fontSize: 12, color: JdColors.faint),
-                      ),
-                    ],
-                  ),
-                ),
-                if (showChecks && s.days > 7)
-                  Text('${m.checkins} / ${s.days}',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.togetherText))
-                else if (showChecks)
-                  for (var d = 0; d < s.days; d++) ...[
-                    SizedBox(width: s.days > 3 ? 3 : 6),
-                    CheckSquare(checked: d < m.checkins, color: JdColors.togetherFill, size: s.days > 3 ? 18 : 30),
-                  ],
-              ],
-            ),
-          ),
-        const SizedBox(height: 16),
-        if (status == RoomStatus.recruiting && s.isHost)
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: JdColors.together),
-            onPressed: _busy || _members.length < 2 ? null : _confirmStart,
-            child: Text(_members.length < 2 ? '2명 이상 모이면 시작할 수 있어요' : '이 인원으로 시작 확정'),
-          ),
-        if (status == RoomStatus.finished && me != null)
-          _round.nextRoomId != null
-              ? FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: JdColors.together),
-                  onPressed: () => _openRoom(_round.nextRoomId!),
-                  icon: const Icon(Icons.arrow_forward),
-                  label: Text('${_round.round + 1}회차 방으로 가기'),
-                )
-              : FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: JdColors.together),
-                  onPressed: _busy ? null : () => _restart(s, me),
-                  icon: const Icon(Icons.replay),
-                  label: const Text('같은 친구들과 다시 하기'),
-                ),
-        if (status != RoomStatus.finished && me != null)
-          TextButton(
-            onPressed: _busy ? null : _leave,
-            child: Text('방 나가기', style: TextStyle(color: JdColors.subtle)),
-          ),
       ],
     );
   }
@@ -642,7 +911,6 @@ class _RoomScreenState extends State<RoomScreen> {
       };
 }
 
-/// 방 화면에서 단톡방으로 들어가는 줄.
 /// 참가자 목록의 내 사진. 누르면 이 방에서만 쓸 사진을 고른다.
 class _MyRoomAvatar extends StatelessWidget {
   const _MyRoomAvatar({required this.roomId, required this.member, required this.index});
@@ -679,63 +947,6 @@ class _MyRoomAvatar extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ChatEntry extends StatelessWidget {
-  const _ChatEntry({required this.memberCount, required this.onTap, this.unread = 0});
-
-  final int memberCount;
-  final int unread;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: JdColors.cream,
-      shape: JdShapes.card,
-      child: InkWell(
-        customBorder: JdShapes.card,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Icon(Icons.forum_outlined, color: JdColors.together),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('단톡방', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                    Text(
-                        unread > 0
-                            ? '새 메시지 $unread개'
-                            : memberCount > 0
-                                ? '방 친구 $memberCount명과 이야기 나누기'
-                                : '방 친구들과 이야기 나누기',
-                        style: TextStyle(
-                            fontSize: 13,
-                            color: unread > 0 ? Colors.red.shade700 : JdColors.subtle,
-                            fontWeight: unread > 0 ? FontWeight.w700 : FontWeight.w400)),
-                  ],
-                ),
-              ),
-              if (unread > 0)
-                Container(
-                  key: const Key('chatUnread'),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  margin: const EdgeInsets.only(right: 4),
-                  decoration: ShapeDecoration(color: Colors.red.shade700, shape: JdShapes.tag),
-                  child: Text(unread > 99 ? '99+' : '$unread',
-                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
-                ),
-              Icon(Icons.chevron_right, color: JdColors.faint),
-            ],
-          ),
         ),
       ),
     );
@@ -784,18 +995,11 @@ class _InviteCard extends StatelessWidget {
   }
 }
 
-/// 함께 진행도: 원형 그래프(쌓인 진행도 H / T)와 일차별로 몇 명이 인증했는지.
+/// 함께 진행도: 테마별 그래픽(원형 그래프 또는 바다 수조)과 실제 달성률, 쌓인 횟수 / 목표 횟수.
 class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.summary, required this.feed, required this.now});
+  const _ProgressCard({required this.summary});
 
   final RoomSummary summary;
-  final List<FeedItem> feed;
-  final DateTime now;
-
-  static DateTime _kstDay(DateTime t) {
-    final k = t.toUtc().add(const Duration(hours: 9));
-    return DateTime.utc(k.year, k.month, k.day);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -804,122 +1008,147 @@ class _ProgressCard extends StatelessWidget {
     final goal = s.goal ?? s.totalElements;
     final ratio = goal <= 0 ? 0.0 : (s.earned / goal).clamp(0.0, 1.0).toDouble();
     final left = (goal - s.earned).clamp(0, goal);
-    final members = s.activeCount;
-    // 일차별 인증 인원 (시작일 기준, 한국 날짜)
-    final start = s.startsAt == null ? null : _kstDay(s.startsAt!);
-    final today = _kstDay(now);
-    final days = s.days;
-    final perDay = List.filled(days, 0);
-    if (start != null) {
-      for (final f in feed) {
-        final d = DateTime.utc(f.date.year, f.date.month, f.date.day).difference(start).inDays;
-        if (d >= 0 && d < days) perDay[d]++;
-      }
-    }
-    final todayIndex = start == null ? -1 : today.difference(start).inDays;
 
     return AppCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Text('함께 진행도',
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: JdColors.ocean ? JdColors.woodText : JdColors.togetherText)),
-              const Spacer(),
-              Text('목표 $goal회', style: TextStyle(fontSize: 13, color: JdColors.subtle)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              if (JdColors.ocean)
-                SeaTank(value: ratio, label: '${(ratio * 100).round()}%', size: const Size(124, 108))
-              else
-              SizedBox(
-                width: 112,
-                height: 112,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: ratio),
-                      duration: const Duration(milliseconds: 700),
-                      curve: Curves.easeOutCubic,
-                      builder: (_, v, __) => CircularProgressIndicator(
-                        value: v,
-                        strokeWidth: 12,
-                        strokeCap: StrokeCap.butt,
-                        backgroundColor: JdColors.togetherEmpty,
-                        color: JdColors.together,
-                      ),
+          if (JdColors.ocean)
+            SeaTank(value: ratio, label: '${(ratio * 100).round()}%', size: const Size(104, 90))
+          else
+            SizedBox(
+              width: 92,
+              height: 92,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: ratio),
+                    duration: const Duration(milliseconds: 700),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, __) => CircularProgressIndicator(
+                      value: v,
+                      strokeWidth: 10,
+                      strokeCap: StrokeCap.butt,
+                      backgroundColor: JdColors.togetherEmpty,
+                      color: JdColors.together,
                     ),
-                    Center(
-                      child: Text('${(ratio * 100).round()}%',
-                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-                    ),
-                  ],
-                ),
+                  ),
+                  Center(
+                    child: Text('${(ratio * 100).round()}%',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  ),
+                ],
               ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('함께 진행도',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: JdColors.ocean ? JdColors.woodText : JdColors.togetherText)),
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
                     Text('${s.earned} / $goal',
                         key: const Key('progressText'),
-                        style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, height: 1.1)),
-                    const SizedBox(height: 6),
-                    Text(
-                      s.goalReachedAt != null || left == 0
-                          ? '공동 목표 달성! 배지를 받았어요'
-                          : '공동 목표까지 $left회 남았어요',
-                      style: const TextStyle(fontSize: 14, color: Color(0xFF4A5056)),
-                    ),
-                    const SizedBox(height: 2),
-                    Text('모두 매일 하면 ${s.totalElements}회까지 채울 수 있어요',
-                        style: TextStyle(fontSize: 12, color: JdColors.faint)),
+                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                    const SizedBox(width: 3),
+                    Text('회', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JdColors.subtle)),
                   ],
                 ),
-              ),
-            ],
-          ),
-          if (start != null && days > 7) ...[
-            const SizedBox(height: 18),
-            _DayGrid(perDay: perDay, members: members, todayIndex: todayIndex),
-          ] else if (start != null) ...[
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                for (var d = 0; d < days; d++) ...[
-                  if (d > 0) SizedBox(width: days > 3 ? 4 : 8),
-                  Expanded(
-                    child: _DayCell(
-                      key: Key('day$d'),
-                      compact: days > 3,
-                      label: days > 3 ? '${d + 1}일' : '${d + 1}일차',
-                      done: perDay[d],
-                      members: members,
-                      today: d == todayIndex,
-                      future: d > todayIndex,
-                    ),
+                const SizedBox(height: 4),
+                Text(
+                  s.goalReachedAt != null || left == 0 ? '공동 목표 달성! 배지를 받았어요' : '공동 목표까지 $left회 남았어요',
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF4A5056)),
+                ),
+                if (s.startCount != null && s.activeCount < s.startCount!)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('참가자가 나가서 목표를 조정했어요. 쌓인 진행도는 그대로예요.',
+                        style: TextStyle(fontSize: 11, color: JdColors.faint)),
                   ),
-                ],
               ],
             ),
-          ],
-          if (s.startCount != null && s.activeCount < s.startCount!)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text('참가자가 나가서 목표를 조정했어요. 이미 쌓인 진행도는 그대로예요.',
-                  style: Theme.of(context).textTheme.bodySmall),
-            ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// 참가자별 오늘 인증: 얼굴과 이름, 인증했으면 체크 표시.
+class _TodayMembers extends StatelessWidget {
+  const _TodayMembers({required this.members, required this.roomId, required this.showChecks, required this.doneOf});
+
+  final List<RoomMember> members;
+  final String roomId;
+  final bool showChecks;
+  final bool Function(RoomMember) doneOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = members.where(doneOf).length;
+    return Row(
+      children: [
+        for (final (i, m) in members.indexed)
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Semantics(
+              label: '${m.displayName}${showChecks ? (doneOf(m) ? ' 오늘 인증함' : ' 아직 인증 전') : ''}',
+              child: ExcludeSemantics(
+                child: SizedBox(
+                  width: 48,
+                  child: Column(
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Opacity(
+                            opacity: showChecks && !doneOf(m) ? 0.55 : 1,
+                            child: FriendAvatar(
+                                name: m.nickname, index: i, size: 38, roomId: roomId, nicknameNo: m.nicknameNo),
+                          ),
+                          if (showChecks && doneOf(m))
+                            Positioned(
+                              right: -4,
+                              bottom: -2,
+                              child: Container(
+                                key: Key('todayDone-${m.displayName}'),
+                                width: 18,
+                                height: 18,
+                                decoration: ShapeDecoration(
+                                  color: JdColors.leaf,
+                                  shape: CircleBorder(side: BorderSide(color: JdColors.paper, width: 2)),
+                                ),
+                                child: const Icon(Icons.check_rounded, size: 12, color: Colors.white),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(m.isMe ? '나' : m.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: JdColors.subtle, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        const Spacer(),
+        if (showChecks)
+          Text('오늘 $done/${members.length}명',
+              key: const Key('todayCount'),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.togetherText)),
+      ],
     );
   }
 }

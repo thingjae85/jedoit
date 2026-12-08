@@ -22,6 +22,7 @@ import '../services/space_store.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/photo.dart';
+import '../widgets/challenge_list.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
@@ -84,10 +85,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _loadFailed = false;
 
   /// 내가 참여 중인 챌린지 방들 (최근에 만든 방부터).
-  List<_JoinedRoom> _joined = [];
+  List<JoinedRoom> _joined = [];
+
+  /// 챌린지 목록 필터
+  ChallengeFilter _challengeFilter = ChallengeFilter.all;
 
   /// 최근에 끝났고 아직 다시 하지 않은 방들. 여기서 바로 다시 할 수 있다.
-  List<_JoinedRoom> _finished = [];
+  List<JoinedRoom> _finished = [];
 
   late final SpaceStore _space = widget.space ?? SpaceStore();
   SpacePrefs _prefs = const SpacePrefs();
@@ -479,15 +483,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     try {
       final ids = await rooms.myRoomIds();
-      final joined = await Future.wait(ids.map((id) async =>
-          _JoinedRoom(id, await rooms.summary(id), await rooms.members(id))));
+      final joined = await Future.wait(ids.map((id) async {
+        final summary = await rooms.summary(id);
+        final members = await rooms.members(id);
+        // 오늘 내 인증 여부. 못 불러와도 목록은 보여 준다.
+        var mine = const <MyCheckin>[];
+        if (summary.status != RoomStatus.recruiting) {
+          try {
+            mine = await rooms.myCheckins(id);
+          } catch (_) {}
+        }
+        return JoinedRoom(id, summary, members, mine: mine);
+      }));
       if (!mounted) return;
       setState(() => _joined = joined);
     } catch (_) {}
     try {
       final ids = await rooms.finishedRoomIds();
       final finished = await Future.wait(ids.map((id) async =>
-          _JoinedRoom(id, await rooms.summary(id), const [])));
+          JoinedRoom(id, await rooms.summary(id), const [])));
       if (mounted) setState(() => _finished = finished);
     } catch (_) {}
   }
@@ -508,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// 새 챌린지: 방 만들기 또는 초대 코드로 참가 → 그 방 화면.
-  Future<void> _newChallenge() async {
+  Future<void> _newChallenge({bool join = false}) async {
     final wasSignedIn = widget.account?.signedIn ?? false;
     if (!await _readyForChallenge() || !mounted) return;
     final invite = widget.drafts?.invite;
@@ -516,7 +530,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!wasSignedIn && invite == null && _joined.isNotEmpty) return;
     final roomId = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => RoomEntryScreen(rooms: widget.rooms!, inviteCode: invite, buddyId: _prefs.buddy),
+        builder: (_) => RoomEntryScreen(
+            rooms: widget.rooms!, inviteCode: invite, startJoin: join, buddyId: _prefs.buddy),
       ),
     );
     if (roomId == null || !mounted) return;
@@ -871,6 +886,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onPickMission: () => _selectTab(_homeTab),
           loadChallenges: _challengeAvailable && widget.account!.signedIn ? widget.rooms!.history : null,
           onOpenChallenge: _openRoom,
+          countLetters: () async => (await _space.load()).letters.length,
+          onOpenLetters: _openLetters,
         ),
       _homeTab => _homeBody(context),
       _challengeTab => _challengeBody(context),
@@ -1012,79 +1029,118 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// 챌린지 탭: 친구와 함께하는 것은 모두 여기에 모은다.
+  /// 지난 챌린지 모두 보기 (기록 탭의 챌린지 기록과 같은 화면).
+  Future<void> _openChallengeHistory() async {
+    if (!_challengeAvailable || !widget.account!.signedIn) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => ChallengeHistoryScreen(load: widget.rooms!.history, onOpen: _openRoom),
+    ));
+  }
+
   Widget _challengeBody(BuildContext context) {
     final available = _challengeAvailable;
+    final now = DateTime.now();
+    final full = _joined.length >= maxOpenRooms;
+    final signedIn = available && widget.account!.signedIn;
+    final shown = [for (final r in _joined) if (_challengeFilter.test(r, now)) r];
+    final counts = {for (final f in ChallengeFilter.values) f: _joined.where((r) => f.test(r, now)).length};
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         children: [
-          Row(
-            children: [
-              Text('친구와 챌린지',
-                  style: jdTabTitle),
-              const Spacer(),
-              if (available)
-                IconButton(
-                  tooltip: '새 챌린지',
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: _joined.length < maxOpenRooms ? _newChallenge : null,
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text('혼자 하기 힘든 날엔 친구랑 같이 해 봐요. 원할 때만 써도 괜찮아요.',
-              style: TextStyle(fontSize: 13, color: JdColors.subtle)),
-          const SizedBox(height: 16),
+          SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: Text('챌린지', key: const Key('challengeTitle'), style: jdTabTitle))),
+          const SizedBox(height: 8),
           if (!available)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('지금은 서버에 연결하지 못해 친구 챌린지를 쓸 수 없어요.',
-                    style: TextStyle(fontSize: 13)),
-              ),
+            const AppCard(
+              padding: EdgeInsets.all(16),
+              child: Text('지금은 서버에 연결하지 못해 친구 챌린지를 쓸 수 없어요.', style: TextStyle(fontSize: 13)),
             )
           else ...[
-            for (final j in _joined) ...[
-              _ChallengeCard(
-                room: j.summary,
-                members: j.members,
-                signedIn: true,
-                invited: false,
-                onTap: () => _openRoom(j.id),
-              ),
-              const SizedBox(height: 10),
-            ],
-            if (_joined.length < maxOpenRooms)
-              _ChallengeCard(
-                room: null,
-                another: _joined.isNotEmpty,
-                signedIn: widget.account!.signedIn,
-                invited: widget.drafts?.invite != null,
-                onTap: _newChallenge,
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('챌린지는 한 번에 $maxOpenRooms개까지 함께할 수 있어요. 하나가 끝나면 새로 시작해 보세요.',
-                    style: TextStyle(fontSize: 13, color: JdColors.subtle)),
-              ),
-            if (_finished.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              const SectionTitle(title: '최근에 끝난 챌린지'),
-              const SizedBox(height: 4),
-              Text('결과를 보고, 같은 친구들과 바로 다시 할 수 있어요. 지난 챌린지는 모두 기록 탭에 있어요.',
-                  style: TextStyle(fontSize: 13, color: JdColors.subtle)),
-              const SizedBox(height: 10),
-              for (final j in _finished) ...[
-                _ChallengeCard(
-                  room: j.summary,
-                  signedIn: true,
-                  invited: false,
-                  onTap: () => _openRoom(j.id),
+            TodayChallengeSummary(
+              rooms: _joined,
+              now: now,
+              onTap: () => setState(() => _challengeFilter = ChallengeFilter.due),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    key: const Key('newChallenge'),
+                    style: FilledButton.styleFrom(backgroundColor: JdColors.together),
+                    onPressed: full ? null : _newChallenge,
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    label: const Text('챌린지 만들기'),
+                  ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('joinByCode'),
+                    onPressed: full ? null : () => _newChallenge(join: true),
+                    icon: const Icon(Icons.vpn_key_outlined, size: 18),
+                    label: const Text('코드로 참가하기'),
+                  ),
+                ),
               ],
+            ),
+            if (full)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('챌린지는 한 번에 $maxOpenRooms개까지 함께할 수 있어요. 하나가 끝나면 새로 시작해 보세요.',
+                    style: TextStyle(fontSize: 12, color: JdColors.subtle)),
+              ),
+            if (widget.drafts?.invite != null && !full) ...[
+              const SizedBox(height: 12),
+              AppCard(
+                child: ListTile(
+                  leading: Icon(Icons.mail_outline_rounded, color: JdColors.together),
+                  title: const Text('초대받은 방이 있어요', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(signedIn ? '눌러서 참가해 보세요' : '로그인 없이 닉네임만으로 참가할 수 있어요'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _newChallenge,
+                ),
+              ),
             ],
+            const SizedBox(height: 20),
+            if (_joined.isNotEmpty) ...[
+              ChallengeFilterBar(
+                selected: _challengeFilter,
+                counts: counts,
+                onSelect: (f) => setState(() => _challengeFilter = f),
+              ),
+              const SizedBox(height: 10),
+              if (shown.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    switch (_challengeFilter) {
+                      ChallengeFilter.due => '지금 인증할 챌린지가 없어요',
+                      ChallengeFilter.done => '아직 오늘 인증한 챌린지가 없어요',
+                      ChallengeFilter.waiting => '모집 중이거나 시작을 기다리는 챌린지가 없어요',
+                      ChallengeFilter.all => '참여 중인 챌린지가 없어요',
+                    },
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: JdColors.subtle),
+                  ),
+                ),
+              for (final r in shown) ...[
+                ChallengeRow(room: r, now: now, onTap: () => _openRoom(r.id)),
+                const SizedBox(height: 8),
+              ],
+            ] else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text('혼자 하기 힘든 날엔 친구랑 같이 해 봐요.\n정리·책 읽기·운동 등 할 일과 기간을 정해 함께 인증해요.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: JdColors.subtle, height: 1.5)),
+              ),
+            if (signedIn)
+              TextButton.icon(
+                key: const Key('challengeHistory'),
+                onPressed: _openChallengeHistory,
+                icon: const Icon(Icons.history_rounded, size: 18),
+                label: Text(_finished.isEmpty ? '끝난 챌린지는 기록에서 볼 수 있어요' : '끝난 챌린지 ${_finished.length}개 · 기록에서 보기'),
+              ),
           ],
         ],
       ),
@@ -1485,16 +1541,6 @@ class _HexIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HexIconPainter old) => old.hive != hive || old.color != color;
-}
-
-/// 같은 방 참가자 동그라미 줄. 방이 없으면 나와 초대 버튼만 보인다.
-/// 내가 참여 중인 방과 그 방의 참가자들.
-class _JoinedRoom {
-  const _JoinedRoom(this.id, this.summary, this.members);
-
-  final String id;
-  final RoomSummary summary;
-  final List<RoomMember> members;
 }
 
 class _WeekStrip extends StatelessWidget {
@@ -2057,135 +2103,6 @@ class _ConditionPicker extends StatelessWidget {
               ),
             ],
           ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ChallengeCard extends StatelessWidget {
-  const _ChallengeCard(
-      {required this.room,
-      required this.signedIn,
-      required this.invited,
-      required this.onTap,
-      this.members = const [],
-      this.another = false});
-
-  final RoomSummary? room;
-
-  /// 이 방에 함께 있는 사람들. 카드 아래에 작은 얼굴로 보여 준다.
-  final List<RoomMember> members;
-
-  /// 이미 참여 중인 방이 있고, 하나 더 시작하는 카드.
-  final bool another;
-  final bool signedIn;
-  final bool invited;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = room;
-    final status = r?.statusAt(DateTime.now());
-    final showProgress =
-        status == RoomStatus.active || status == RoomStatus.finished;
-    final String title;
-    final String detail;
-    if (r != null) {
-      title = roomStatusTitle(status!);
-      detail = showProgress
-          ? '${r.challengeName} · 목표 ${r.earned} / ${r.goal ?? r.totalElements}회'
-          : '${r.challengeName} · 방에 들어가서 확인해 보세요';
-    } else if (invited) {
-      title = '초대받은 방이 있어요';
-      detail = signedIn ? '눌러서 참가해 보세요' : '로그인 없이 닉네임만으로 참가할 수 있어요';
-    } else if (another) {
-      title = '챌린지 하나 더 시작하기';
-      detail = '새 방을 만들거나 초대 코드로 다른 방에 참가해요';
-    } else {
-      title = '친구와 함께 챌린지';
-      detail = signedIn ? '정리·책 읽기·운동 등 할 일과 기간을 정해 함께 해요' : '로그인 없이도 친구를 초대할 수 있어요';
-    }
-    return Material(
-      color: JdColors.cream,
-      shape: JdShapes.card,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: JdShapes.card,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: JdColors.togetherTint, borderRadius: BorderRadius.circular(14)),
-                child: Icon(r == null ? Icons.add_rounded : challengeIcon(r.kind), color: JdColors.together),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Text(detail,
-                        style: TextStyle(
-                            fontSize: 13, color: JdColors.subtle)),
-                    if (showProgress && (r!.goal ?? r.totalElements) > 0) ...[
-                      const SizedBox(height: 10),
-                      SoftBar(
-                        value: r.earned / (r.goal ?? r.totalElements),
-                        color: JdColors.together,
-                      ),
-                    ],
-                    if (r != null && members.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      _MemberLine(members: members, roomId: r.id),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(Icons.chevron_right, color: JdColors.subtle),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 챌린지 카드 아래 함께하는 사람 줄: 작은 얼굴과 "철수와 함께".
-class _MemberLine extends StatelessWidget {
-  const _MemberLine({required this.members, required this.roomId});
-
-  final List<RoomMember> members;
-  final String roomId;
-
-  @override
-  Widget build(BuildContext context) {
-    final friends = members.where((m) => !m.isMe).map((m) => m.displayName).toList();
-    final text = friends.isEmpty
-        ? '친구를 초대해 보세요'
-        : friends.length <= 2
-            ? '${friends.join(', ')}와 함께'
-            : '${friends.take(2).join(', ')} 외 ${friends.length - 2}명과 함께';
-    return Row(
-      children: [
-        for (final (i, m) in members.take(4).indexed)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ExcludeSemantics(child: FriendAvatar(name: m.nickname, index: i, size: 26, roomId: roomId, nicknameNo: m.nicknameNo)),
-          ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: JdColors.subtle)),
         ),
       ],
     );

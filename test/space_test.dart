@@ -409,11 +409,11 @@ void main() {
 
     expect(find.text('방1'), findsOneWidget);
     expect(find.text('하나만 해도 충분해요'), findsOneWidget);
-    expect(find.text('친구와 챌린지'), findsNothing);
+    expect(find.byKey(const Key('challengeTitle')), findsNothing);
 
     await tester.tap(find.text('챌린지'));
     await tester.pumpAndSettle();
-    expect(find.text('친구와 챌린지'), findsOneWidget);
+    expect(find.byKey(const Key('challengeTitle')), findsOneWidget);
     expect(find.text('방1'), findsNothing);
   });
 
