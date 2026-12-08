@@ -27,6 +27,7 @@ class RoomEntryScreen extends StatefulWidget {
     super.key,
     required this.rooms,
     this.inviteCode,
+    this.startJoin = false,
     this.restartFrom,
     this.nickname,
     this.buddyId,
@@ -36,6 +37,9 @@ class RoomEntryScreen extends StatefulWidget {
 
   /// 초대 링크로 들어왔으면 참가 화면으로 시작한다.
   final String? inviteCode;
+
+  /// 코드로 참가 화면으로 바로 연다.
+  final bool startJoin;
 
   /// 끝난 방에서 "다시 하기"로 왔으면 그 방. 설정을 그대로 채워 두고 고칠 수 있게 한다.
   final RoomSummary? restartFrom;
@@ -92,7 +96,7 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
   final _nickname = TextEditingController();
   final _code = TextEditingController();
   final _title = TextEditingController(text: ChallengeKind.tidy.defaultTitle);
-  late bool _joining = widget.inviteCode != null;
+  late bool _joining = widget.inviteCode != null || widget.startJoin;
   InvitePreview? _preview;
   bool _previewMissing = false;
   bool _busy = false;

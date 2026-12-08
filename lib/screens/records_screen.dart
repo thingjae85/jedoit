@@ -14,7 +14,8 @@ import '../widgets/skin.dart';
 import 'collection_screens.dart';
 import 'mission_screen.dart' show BeforeAfterPair;
 
-/// 개인 기록 목록. 기록 하나 삭제·전체 삭제는 확인창을 거친다.
+/// 기록 탭: 이번 달 요약, 성취 달력, 보관함(사진·도감·편지·챌린지), 고른 날의 기록.
+/// 기록 하나 삭제·전체 삭제는 확인창을 거친다.
 class RecordsScreen extends StatefulWidget {
   const RecordsScreen({
     super.key,
@@ -23,6 +24,8 @@ class RecordsScreen extends StatefulWidget {
     this.initialDay,
     this.loadChallenges,
     this.onOpenChallenge,
+    this.countLetters,
+    this.onOpenLetters,
   });
 
   final RecordRepository repository;
@@ -33,11 +36,17 @@ class RecordsScreen extends StatefulWidget {
   /// 처음 고를 날짜. 없으면 오늘.
   final DateTime? initialDay;
 
-  /// 내가 참여한 챌린지들을 불러온다. 없으면(로그인 전 등) 챌린지 기록 칸을 숨긴다.
+  /// 내가 참여한 챌린지들을 불러온다. 없으면(로그인 전 등) 챌린지 기록 칸을 잠근다.
   final Future<List<ChallengeHistory>> Function()? loadChallenges;
 
   /// 챌린지 하나를 누르면 그 방 화면(진행도·단톡방·인증)을 연다.
   final Future<void> Function(String roomId)? onOpenChallenge;
+
+  /// 편지함에 있는 편지 수. 없으면 편지함 칸을 숨긴다.
+  final Future<int> Function()? countLetters;
+
+  /// 편지함을 연다.
+  final Future<void> Function()? onOpenLetters;
 
   @override
   State<RecordsScreen> createState() => _RecordsScreenState();
@@ -50,18 +59,17 @@ class _RecordsScreenState extends State<RecordsScreen> {
   late DateTime _selected = dayOf(widget.initialDay ?? DateTime.now());
   late DateTime _month = DateTime(_selected.year, _selected.month);
 
-  /// 기록을 나눠 보는 기준. null이면 달력으로 전체를 본다.
+  /// 기록을 종류별로 모아 보는 기준. null이면 달력으로 본다.
   _RecordFilter? _filter;
 
-  /// 기록 탭에서 지금 보는 칸: false면 내 미션, true면 챌린지.
-  bool _showChallenges = false;
-  List<ChallengeHistory>? _challenges; // null이면 불러오는 중
-  bool _challengesFailed = false;
+  int? _challengeCount;
+  int? _letterCount;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadCounts();
   }
 
   Future<void> _load() async {
@@ -77,26 +85,36 @@ class _RecordsScreenState extends State<RecordsScreen> {
     }
   }
 
-  Future<void> _loadChallenges() async {
-    final load = widget.loadChallenges;
-    if (load == null) return;
-    setState(() => _challengesFailed = false);
-    try {
-      final list = await load();
-      if (mounted) setState(() => _challenges = list);
-    } catch (_) {
-      if (mounted) setState(() => _challengesFailed = true);
+  /// 보관함 칸의 개수. 못 세면 숫자 없이 둔다.
+  Future<void> _loadCounts() async {
+    final challenges = widget.loadChallenges;
+    if (challenges != null) {
+      try {
+        final n = (await challenges()).length;
+        if (mounted) setState(() => _challengeCount = n);
+      } catch (_) {}
+    }
+    final letters = widget.countLetters;
+    if (letters != null) {
+      try {
+        final n = await letters();
+        if (mounted) setState(() => _letterCount = n);
+      } catch (_) {}
     }
   }
 
-  void _pickView(bool challenges) {
-    setState(() => _showChallenges = challenges);
-    if (challenges && _challenges == null) _loadChallenges();
+  Future<void> _openChallenges() async {
+    final load = widget.loadChallenges;
+    if (load == null) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => ChallengeHistoryScreen(load: load, onOpen: widget.onOpenChallenge),
+    ));
+    await _loadCounts();
   }
 
-  Future<void> _openChallenge(ChallengeHistory c) async {
-    await widget.onOpenChallenge?.call(c.id);
-    if (mounted) await _loadChallenges();
+  Future<void> _openLetters() async {
+    await widget.onOpenLetters?.call();
+    await _loadCounts();
   }
 
   Future<void> _remove(Future<void> Function() action) async {
@@ -165,10 +183,42 @@ class _RecordsScreenState extends State<RecordsScreen> {
     setState(() => _month = DateTime(_month.year, _month.month + delta));
   }
 
+  /// 종류별로 모아 보기: 갈래·수행 방식 중 하나를 고른다.
+  Future<void> _pickFilter() async {
+    final picked = await showModalBottomSheet<_RecordFilter>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('종류별로 모아 보기', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final f in _RecordFilter.all)
+                    ActionChip(
+                      key: ValueKey('filter-${f.label}'),
+                      label: Text(f.label),
+                      onPressed: () => Navigator.of(ctx).pop(f),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _filter = picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final records = _records;
-    final body = _showChallenges ? _challengeList() : _missionBody(records);
     return Scaffold(
       backgroundColor: JdColors.ocean ? Colors.transparent : null,
       appBar: AppBar(
@@ -177,159 +227,34 @@ class _RecordsScreenState extends State<RecordsScreen> {
         titleTextStyle: jdTabTitle,
         title: const Text('내 기록'),
         actions: [
-          if (!_showChallenges && records != null && records.isNotEmpty)
-            IconButton(
-              tooltip: '전체 삭제',
-              icon: const Icon(Icons.delete_sweep_outlined),
-              onPressed: _deleting ? null : _deleteAll,
+          if (records != null && records.isNotEmpty)
+            PopupMenuButton<String>(
+              key: const Key('recordsMenu'),
+              tooltip: '더보기',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onSelected: (v) => v == 'filter' ? _pickFilter() : _deleteAll(),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'filter', child: Text('종류별로 모아 보기')),
+                PopupMenuItem(
+                  value: 'deleteAll',
+                  enabled: !_deleting,
+                  child: Text('기록 전체 삭제', style: TextStyle(color: Colors.red.shade700)),
+                ),
+              ],
             ),
         ],
       ),
-      body: widget.loadChallenges == null
-          ? body
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('내 미션'), icon: Icon(Icons.spa_outlined)),
-                      ButtonSegment(value: true, label: Text('챌린지'), icon: Icon(Icons.groups_outlined)),
-                    ],
-                    selected: {_showChallenges},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (v) => _pickView(v.first),
-                  ),
-                ),
-                Expanded(child: body),
-              ],
-            ),
-    );
-  }
-
-  Widget _missionBody(List<MissionRecord>? records) {
-    return _loadFailed
-          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      body: _loadFailed
+          ? Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text('기록을 불러오지 못했어요'),
               TextButton(onPressed: _load, child: const Text('다시 불러오기')),
             ]))
           : records == null
-          ? const Center(child: CircularProgressIndicator())
-          : records.isEmpty
-              ? Center(child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (JdColors.ocean)
-                      const SeaCrabReader()
-                    else
-                      Icon(Icons.spa_outlined, size: 56, color: JdColors.solo),
-                    const SizedBox(height: 16),
-                    const Text('아직 기록이 없어요', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    const Text('미션 하나를 완료하고 첫 기록을 남겨 보세요.'),
-                    const SizedBox(height: 16),
-                    SkinPrimaryButton(
-                      onPressed: widget.onPickMission ?? () => Navigator.of(context).pop(),
-                      label: '미션 고르기',
-                    ),
-                  ]),
-                ))
-              : _calendar(records);
-  }
-
-  /// 내가 참여한 모든 챌린지. 누르면 방 화면에서 진행도·단톡방·인증을 다시 볼 수 있다.
-  Widget _challengeList() {
-    final list = _challenges;
-    if (_challengesFailed) {
-      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('챌린지 기록을 불러오지 못했어요'),
-        TextButton(onPressed: _loadChallenges, child: const Text('다시 불러오기')),
-      ]));
-    }
-    if (list == null) return const Center(child: CircularProgressIndicator());
-    if (list.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (JdColors.ocean) ...[const SeaEmptyArt(), const SizedBox(height: 16)],
-              Text('아직 함께한 챌린지가 없어요.\n챌린지 탭에서 친구와 시작해 보세요.',
-                  textAlign: TextAlign.center, style: TextStyle(color: JdColors.subtle)),
-            ],
-          ),
-        ),
-      );
-    }
-    final now = DateTime.now();
-    return RefreshIndicator(
-      onRefresh: _loadChallenges,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          for (final c in list) _ChallengeTile(item: c, now: now, onTap: () => _openChallenge(c)),
-        ],
-      ),
-    );
-  }
-
-  Widget _filterBar(List<MissionRecord> records) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('openAlbum'),
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => PhotoAlbumScreen(records: records))),
-                icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: const Text('사진 앨범'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('openDex'),
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => MissionDexScreen(records: records))),
-                icon: const Icon(Icons.auto_stories_outlined, size: 18),
-                label: const Text('미션 도감'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 38,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: const Text('달력'),
-                  selected: _filter == null,
-                  onSelected: (_) => setState(() => _filter = null),
-                ),
-              ),
-              for (final f in _RecordFilter.all)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    key: ValueKey('filter-${f.label}'),
-                    label: Text(f.label),
-                    selected: _filter?.label == f.label,
-                    onSelected: (_) => setState(() => _filter = f),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
+              ? const Center(child: CircularProgressIndicator())
+              : _filter != null
+                  ? _filtered(records, _filter!)
+                  : _diary(records),
     );
   }
 
@@ -341,8 +266,18 @@ class _RecordsScreenState extends State<RecordsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
-        _filterBar(records),
-        Text('${filter.label} · ${list.length}개', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+        Row(
+          children: [
+            Text('${filter.label} · ${list.length}개', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const Spacer(),
+            TextButton.icon(
+              key: const Key('backToCalendar'),
+              onPressed: () => setState(() => _filter = null),
+              icon: const Icon(Icons.calendar_month_outlined, size: 18),
+              label: const Text('달력으로'),
+            ),
+          ],
+        ),
         if (list.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
@@ -360,40 +295,79 @@ class _RecordsScreenState extends State<RecordsScreen> {
     );
   }
 
-  Widget _calendar(List<MissionRecord> records) {
-    final filter = _filter;
-    if (filter != null) return _filtered(records, filter);
+  Widget _diary(List<MissionRecord> records) {
     final byDay = recordsByDay(records);
     final today = dayOf(DateTime.now());
-    final monthRecords = records.where((r) => dayOf(r.completedAt).year == _month.year && dayOf(r.completedAt).month == _month.month);
+    final monthRecords = [
+      for (final r in records)
+        if (dayOf(r.completedAt).year == _month.year && dayOf(r.completedAt).month == _month.month) r
+    ];
     final dayRecords = byDay[_selected] ?? const <MissionRecord>[];
+    final photos = records.where((r) => r.hasPhoto).length;
+    final kinds = records.map((r) => r.missionId).toSet().length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
       children: [
-        _filterBar(records),
+        if (records.isEmpty) ...[
+          AppCard(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                if (JdColors.ocean)
+                  const SizedBox(width: 64, height: 64, child: FittedBox(child: SeaCrabReader()))
+                else
+                  Icon(Icons.auto_stories_outlined, size: 40, color: JdColors.wood),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('아직 기록이 없어요', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text('미션을 하나 마치면 여기에 하루하루가 쌓여요.', style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+                      const SizedBox(height: 10),
+                      SkinPrimaryButton(
+                        onPressed: widget.onPickMission ?? () => Navigator.of(context).pop(),
+                        label: '미션 고르기',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        // 이번 달 요약
         Row(
           children: [
             const SizedBox(width: 4),
-            Text('${_month.year}년 ${_month.month}월', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            Text('${_month.year}년 ${_month.month}월', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const Spacer(),
             IconButton(tooltip: '이전 달', onPressed: () => _moveMonth(-1), icon: const Icon(Icons.chevron_left)),
             IconButton(tooltip: '다음 달', onPressed: () => _moveMonth(1), icon: const Icon(Icons.chevron_right)),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Row(
+          key: const Key('monthSummary'),
           children: [
-            _Stat(label: '이번 달 완료', value: '${monthRecords.length}개'),
-            const SizedBox(width: 10),
-            // 연속 기록은 한 번 끊기면 0이 돼서 의욕을 꺾는다. 끊겨도 줄지 않는 '해낸 날'을 센다.
-            _Stat(label: '이번 달 해낸 날', value: '${monthRecords.map((r) => dayOf(r.completedAt)).toSet().length}일'),
-            const SizedBox(width: 10),
-            _Stat(label: '전체 기록', value: '${records.length}개'),
+            _Stat(icon: Icons.check_circle_outline_rounded, label: '완료한 미션', value: '${monthRecords.length}개'),
+            const SizedBox(width: 8),
+            _Stat(
+                icon: Icons.event_available_outlined,
+                label: '미션한 날',
+                value: '${monthRecords.map((r) => dayOf(r.completedAt)).toSet().length}일'),
+            const SizedBox(width: 8),
+            _Stat(
+                icon: Icons.photo_outlined,
+                label: '남긴 사진',
+                value: '${monthRecords.where((r) => r.hasPhoto).length}장'),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         AppCard(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+          padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
           child: _MonthGrid(
             month: _month,
             today: today,
@@ -402,17 +376,85 @@ class _RecordsScreenState extends State<RecordsScreen> {
             onSelect: (day) => setState(() => _selected = day),
           ),
         ),
-        const Divider(height: 28),
-        Text('${_selected.month}월 ${_selected.day}일 (${_dowNames[_selected.weekday % 7]})',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: 20),
+        // 고른 날의 기록
+        Row(
+          children: [
+            Text('${_selected.month}월 ${_selected.day}일 (${_dowNames[_selected.weekday % 7]})',
+                key: const Key('selectedDay'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(width: 8),
+            if (dayRecords.isNotEmpty)
+              Text('${dayRecords.length}개', style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+          ],
+        ),
+        const SizedBox(height: 6),
         if (dayRecords.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text('이날은 기록이 없어요.', style: TextStyle(color: JdColors.subtle)),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Text(
+                _selected.isAfter(today) ? '아직 오지 않은 날이에요.' : '이날 남긴 기록이 없어요.',
+                style: TextStyle(color: JdColors.subtle)),
+          )
+        else
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+            child: Column(
+              children: [
+                for (final (i, r) in dayRecords.indexed) ...[
+                  if (i > 0) Divider(height: 1, color: JdColors.line),
+                  _RecordTile(record: r, onDelete: _deleting ? null : () => _deleteOne(r)),
+                ],
+              ],
+            ),
           ),
-        for (final r in dayRecords)
-          _RecordTile(record: r, onDelete: _deleting ? null : () => _deleteOne(r)),
+        const SizedBox(height: 24),
+        // 보관함
+        const Text('기록 보관함', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.45,
+          children: [
+            _ArchiveTile(
+              key: const Key('openAlbum'),
+              icon: Icons.photo_library_outlined,
+              title: '사진 앨범',
+              note: '미션에서 남긴 사진',
+              count: '$photos장',
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => PhotoAlbumScreen(records: records))),
+            ),
+            _ArchiveTile(
+              key: const Key('openDex'),
+              icon: Icons.auto_stories_outlined,
+              title: '미션 도감',
+              note: '해 본 미션 모아 보기',
+              count: '$kinds종',
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => MissionDexScreen(records: records))),
+            ),
+            _ArchiveTile(
+              key: const Key('openLetters'),
+              icon: Icons.mail_outline_rounded,
+              title: '편지함',
+              note: '미래의 나에게 쓴 편지',
+              count: _letterCount == null ? null : '$_letterCount통',
+              onTap: widget.onOpenLetters == null ? null : _openLetters,
+            ),
+            _ArchiveTile(
+              key: const Key('openChallenges'),
+              icon: Icons.groups_outlined,
+              title: '챌린지 기록',
+              note: widget.loadChallenges == null ? '로그인하면 볼 수 있어요' : '친구와 함께한 챌린지',
+              count: _challengeCount == null ? null : '$_challengeCount개',
+              onTap: widget.loadChallenges == null ? null : _openChallenges,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -421,6 +463,137 @@ class _RecordsScreenState extends State<RecordsScreen> {
 const _dowNames = ['일', '월', '화', '수', '목', '금', '토'];
 
 String _md(DateTime t) => '${t.year}.${t.month}.${t.day}';
+
+/// 보관함 칸: 아이콘, 이름, 한 줄 설명, 실제 개수.
+class _ArchiveTile extends StatelessWidget {
+  const _ArchiveTile({super.key, required this.icon, required this.title, required this.note, this.count, this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String note;
+  final String? count;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final off = onTap == null;
+    return Material(
+      color: JdColors.cream,
+      shape: JdShapes.card,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Opacity(
+            opacity: off ? 0.55 : 1,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(color: JdColors.paperDeep, borderRadius: BorderRadius.circular(10)),
+                      child: Icon(icon, size: 19, color: JdColors.woodText),
+                    ),
+                    const Spacer(),
+                    if (count != null)
+                      Text(count!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                const Spacer(),
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(note,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: JdColors.subtle)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 내가 참여한 모든 챌린지. 누르면 방 화면에서 진행도·단톡방·인증을 다시 볼 수 있다.
+class ChallengeHistoryScreen extends StatefulWidget {
+  const ChallengeHistoryScreen({super.key, required this.load, this.onOpen});
+
+  final Future<List<ChallengeHistory>> Function() load;
+  final Future<void> Function(String roomId)? onOpen;
+
+  @override
+  State<ChallengeHistoryScreen> createState() => _ChallengeHistoryScreenState();
+}
+
+class _ChallengeHistoryScreenState extends State<ChallengeHistoryScreen> {
+  List<ChallengeHistory>? _list;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final list = await widget.load();
+      if (mounted) setState(() => _list = list);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _open(ChallengeHistory c) async {
+    await widget.onOpen?.call(c.id);
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _list;
+    final Widget body;
+    if (_failed) {
+      body = Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('챌린지 기록을 불러오지 못했어요'),
+        TextButton(onPressed: _load, child: const Text('다시 불러오기')),
+      ]));
+    } else if (list == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (list.isEmpty) {
+      body = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (JdColors.ocean) ...[const SeaEmptyArt(), const SizedBox(height: 16)],
+              Text('아직 함께한 챌린지가 없어요.\n챌린지 탭에서 친구와 시작해 보세요.',
+                  textAlign: TextAlign.center, style: TextStyle(color: JdColors.subtle)),
+            ],
+          ),
+        ),
+      );
+    } else {
+      final now = DateTime.now();
+      body = RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            for (final c in list) _ChallengeTile(item: c, now: now, onTap: () => _open(c)),
+          ],
+        ),
+      );
+    }
+    return Scaffold(appBar: AppBar(title: const Text('챌린지 기록')), body: body);
+  }
+}
 
 /// 챌린지 기록 한 줄: 이름·회차·기간·결과.
 class _ChallengeTile extends StatelessWidget {
@@ -497,8 +670,9 @@ class _ChallengeTile extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
+  const _Stat({required this.icon, required this.label, required this.value});
 
+  final IconData icon;
   final String label;
   final String value;
 
@@ -506,13 +680,22 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: ShapeDecoration(color: JdColors.cream, shape: JdShapes.soft),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(fontSize: 12, color: JdColors.subtle)),
-            const SizedBox(height: 2),
+            Row(
+              children: [
+                Icon(icon, size: 14, color: JdColors.woodText),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: JdColors.subtle)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
             Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           ],
         ),
@@ -521,7 +704,15 @@ class _Stat extends StatelessWidget {
   }
 }
 
-/// 일요일부터 시작하는 월 달력. 날짜마다 마친 미션 수를 칸에 보여 준다.
+/// 달력 칸 색: 한 미션 수가 많을수록 진하게. 아무것도 안 한 날은 바탕색 그대로(실패 표시 없음).
+Color _heat(int count) {
+  if (count <= 0) return JdColors.paperDeep;
+  const levels = [0.3, 0.55, 0.8, 1.0];
+  final t = levels[(count - 1).clamp(0, levels.length - 1)];
+  return Color.lerp(JdColors.paperDeep, JdColors.wood, t)!;
+}
+
+/// 일요일부터 시작하는 월 달력. 날짜 칸은 작은 모서리의 사각형이고, 한 미션이 많을수록 진하다.
 class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.month,
@@ -557,39 +748,82 @@ class _MonthGrid extends StatelessWidget {
         const SizedBox(height: 6),
         for (var row = 0; row < cells.length ~/ 7; row++)
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.only(bottom: 4),
             child: Row(children: [for (final c in cells.sublist(row * 7, row * 7 + 7)) Expanded(child: c)]),
           ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text('적게', style: TextStyle(fontSize: 11, color: JdColors.faint)),
+            const SizedBox(width: 4),
+            for (var n = 1; n <= 4; n++)
+              Container(
+                width: 12,
+                height: 12,
+                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                decoration: BoxDecoration(color: _heat(n), borderRadius: BorderRadius.circular(3)),
+              ),
+            const SizedBox(width: 4),
+            Text('많이', style: TextStyle(fontSize: 11, color: JdColors.faint)),
+            const SizedBox(width: 4),
+          ],
+        ),
       ],
     );
   }
 
   Widget _cell(DateTime day) {
-    final missions = (byDay[day] ?? const <MissionRecord>[]).map((r) => r.missionId).toSet().length;
+    final count = (byDay[day] ?? const <MissionRecord>[]).length;
     final isToday = day == today;
-    return InkWell(
-      onTap: () => onSelect(day),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Column(
-          children: [
-            DayBlob(
-              count: missions,
-              full: missions >= kDailyMissionCount,
-              today: isToday,
-              future: day.isAfter(today),
-              selected: day == selected,
-              size: 32,
+    final isSelected = day == selected;
+    final future = day.isAfter(today);
+    final bg = future ? JdColors.paper : _heat(count);
+    final dark = count >= 3 && !future;
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Material(
+          key: ValueKey('day-${day.day}'),
+          color: bg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(6),
+            side: isSelected
+                ? BorderSide(color: JdColors.ink, width: 2)
+                : isToday
+                    ? BorderSide(color: JdColors.woodText, width: 1.5)
+                    : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onSelect(day),
+            child: Stack(
+              children: [
+                Center(
+                  child: Text('${day.day}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: dark ? Colors.white : (future ? JdColors.faint : JdColors.ink),
+                        fontWeight: isToday || isSelected ? FontWeight.w800 : FontWeight.w500,
+                      )),
+                ),
+                if (isToday)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 3,
+                    child: Center(
+                      child: Container(
+                        width: 4,
+                        height: 4,
+                        decoration: BoxDecoration(color: dark ? Colors.white : JdColors.woodText, shape: BoxShape.circle),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 3),
-            Text('${day.day}',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: isToday || day == selected ? JdColors.ink : JdColors.faint,
-                  fontWeight: isToday || day == selected ? FontWeight.w700 : FontWeight.w400,
-                )),
-          ],
+          ),
         ),
       ),
     );
@@ -624,8 +858,15 @@ class _RecordTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final time = record.completedAt.toLocal();
     final title = recordTitle(record);
-    final facts = recordFacts(record);
     final category = recordCategory(record);
+    // 인증 종류와 결과(시간·거리 등). 아직 도착하지 않은 편지는 내용 없이 도착 예정일만.
+    final arrives = DateTime.tryParse('${record.data['arrivesAt'] ?? ''}');
+    final isLetter = record.data['letterId'] != null;
+    final sealed = isLetter && arrives != null && DateTime.now().isBefore(arrives);
+    final facts = [
+      recordProof(record).label,
+      if (sealed) '봉인됨 · ${arrives.month}월 ${arrives.day}일 도착 예정' else ...recordFacts(record),
+    ];
     return InkWell(
       onTap: () => showRecordDetail(context, record),
       customBorder: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
@@ -667,8 +908,7 @@ class _RecordTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15)),
-                    if (facts.isNotEmpty)
-                      Text(facts.join(' · '),
+                    Text(facts.join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 12, color: JdColors.woodText)),

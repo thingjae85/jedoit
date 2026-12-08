@@ -106,27 +106,44 @@ class _NoRooms implements RoomService {
 
 /// 두 방에 동시에 참여 중인 서버.
 class _TwoRooms implements RoomService {
+  /// room-a: 모집 중, room-b: 진행 중(오늘 아직), room-c: 진행 중(오늘 인증함)
   @override
-  Future<List<String>> myRoomIds() async => ['room-a', 'room-b'];
+  Future<List<String>> myRoomIds() async => ['room-a', 'room-b', 'room-c'];
   @override
-  Future<RoomSummary> summary(String roomId) async => RoomSummary(
-        id: roomId,
-        status: RoomStatus.recruiting,
-        inviteCode: 'ABCD2345',
-        isHost: true,
-        recruitExpiresAt: DateTime.now().add(const Duration(hours: 20)),
-        activeCount: 1,
-        totalElements: 3,
-        earned: 0,
-        validCount: 0,
-        kind: roomId == 'room-a' ? ChallengeKind.tidy : ChallengeKind.reading,
-        title: roomId == 'room-a' ? '책상 한 구역 정리' : '책 10쪽 읽기',
-      );
+  Future<RoomSummary> summary(String roomId) async {
+    final now = DateTime.now();
+    final active = roomId != 'room-a';
+    return RoomSummary(
+      id: roomId,
+      status: active ? RoomStatus.active : RoomStatus.recruiting,
+      inviteCode: 'ABCD2345',
+      isHost: true,
+      recruitExpiresAt: now.add(const Duration(hours: 20)),
+      startsAt: active ? now.subtract(const Duration(days: 1)) : null,
+      endsAt: active ? now.add(const Duration(days: 2)) : null,
+      activeCount: active ? 2 : 1,
+      totalElements: 6,
+      goal: active ? 4 : null,
+      earned: active ? 2 : 0,
+      validCount: 0,
+      kind: switch (roomId) { 'room-a' => ChallengeKind.tidy, 'room-b' => ChallengeKind.reading, _ => ChallengeKind.exercise },
+      title: switch (roomId) { 'room-a' => '책상 한 구역 정리', 'room-b' => '책 10쪽 읽기', _ => '20분 운동하기' },
+    );
+  }
+
   @override
   Future<List<RoomMember>> members(String roomId) async => [
         const RoomMember(nickname: '명재', nicknameNo: 1, isMe: true, isHost: true, checkins: 0),
-        RoomMember(nickname: roomId == 'room-a' ? '철수' : '영희', nicknameNo: 1, isMe: false, isHost: false, checkins: 0),
+        if (roomId != 'room-a') const RoomMember(nickname: '철수', nicknameNo: 1, isMe: false, isHost: false, checkins: 0),
       ];
+  @override
+  Future<List<MyCheckin>> myCheckins(String roomId) async {
+    final k = DateTime.now().toUtc().add(const Duration(hours: 9));
+    return roomId == 'room-c'
+        ? [MyCheckin(date: DateTime(k.year, k.month, k.day), valid: true, hasPhoto: true)]
+        : const [];
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
@@ -236,10 +253,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // 친구 챌린지는 홈이 아니라 챌린지 탭에 있다.
-    expect(find.text('친구와 함께 챌린지'), findsNothing);
+    expect(find.byKey(const Key('newChallenge')), findsNothing);
     await tester.tap(find.text('챌린지'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('친구와 함께 챌린지'));
+    await tester.tap(find.byKey(const Key('newChallenge')));
     await tester.pumpAndSettle();
     expect(find.text('어떻게 참여할까요?'), findsOneWidget);
     await tester.tap(find.text('로그인 없이 참여'));
@@ -259,10 +276,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // 친구 챌린지는 홈이 아니라 챌린지 탭에 있다.
-    expect(find.text('친구와 함께 챌린지'), findsNothing);
+    expect(find.byKey(const Key('newChallenge')), findsNothing);
     await tester.tap(find.text('챌린지'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('친구와 함께 챌린지'));
+    await tester.tap(find.byKey(const Key('newChallenge')));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(5, 5)); // 바깥을 눌러 닫기
     await tester.pumpAndSettle();
@@ -286,7 +303,7 @@ void main() {
     expect(entry.inviteCode, 'ABCD2345');
   });
 
-  testWidgets('여러 챌린지에 참여 중이면 챌린지 탭에 방마다 카드가 있고 하나 더 시작할 수 있다', (tester) async {
+  testWidgets('챌린지 목록: 오늘 인증할 챌린지를 요약하고, 누르면 인증이 필요한 챌린지만 보인다', (tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -298,14 +315,56 @@ void main() {
     await tester.tap(find.text('챌린지'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('책상 한 구역 정리'), findsOneWidget);
-    expect(find.textContaining('책 10쪽 읽기'), findsOneWidget);
-    // 방마다 함께하는 친구가 카드 아래에 보인다.
-    expect(find.text('철수와 함께'), findsOneWidget);
-    expect(find.text('영희와 함께'), findsOneWidget);
+    // 모집 중인 방은 오늘 인증 대상이 아니다: 진행 중 2개 중 1개 완료.
+    expect(find.text('오늘 인증 1개 남았어요'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.byKey(const Key('challenge-room-a')), findsOneWidget);
+    expect(find.byKey(const Key('challenge-room-b')), findsOneWidget);
+    expect(find.byKey(const Key('challenge-room-c')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('challenge-room-a')), matching: find.text('모집 중')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('challenge-room-a')), matching: find.text('모집 중 · 1/4명')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('challenge-room-b')), matching: find.text('인증 필요')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('challenge-room-b')), matching: find.text('2일차 / 3일 · 2명')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('challenge-room-c')), matching: find.text('인증 완료')), findsOneWidget);
 
-    await tester.tap(find.text('챌린지 하나 더 시작하기'));
+    // 요약을 누르면 팝업 없이 목록이 '인증 필요'로 걸러진다.
+    await tester.tap(find.byKey(const Key('todaySummary')));
     await tester.pumpAndSettle();
-    expect(find.byType(RoomEntryScreen), findsOneWidget);
+    expect(find.byKey(const Key('challenge-room-b')), findsOneWidget);
+    expect(find.byKey(const Key('challenge-room-a')), findsNothing);
+    expect(find.byKey(const Key('challenge-room-c')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('filter-waiting')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('challenge-room-a')), findsOneWidget);
+    expect(find.byKey(const Key('challenge-room-b')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('filter-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('challenge-room-c')), findsOneWidget);
+    expect(find.byKey(const Key('challenge-room-a')), findsNothing);
+  });
+
+  testWidgets('챌린지 만들기와 코드로 참가하기는 따로 들어간다', (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final drafts = DraftStore(storage: SessionStorage());
+    final account = _FakeAccount(drafts);
+    await account.signInAsGuest();
+    await tester.pumpWidget(JeoduitApp(account: account, rooms: _TwoRooms(), drafts: drafts));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('챌린지'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('newChallenge')));
+    await tester.pumpAndSettle();
+    expect(find.text('우리 함께 무엇을 해볼까요?'), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('joinByCode')));
+    await tester.pumpAndSettle();
+    expect(find.text('초대 코드로 참가해요'), findsOneWidget);
   });
 }

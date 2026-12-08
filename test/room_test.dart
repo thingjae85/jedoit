@@ -563,6 +563,9 @@ void main() {
 
     expect(find.text('1 / 7'), findsOneWidget);
     expect(find.text('14%'), findsOneWidget);
+    // 내 인증 관리는 방의 기록 탭에 있다.
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
     expect(find.text('11/11 인증 완료'), findsOneWidget);
 
     await tester.tap(find.byTooltip('인증 관리'));
@@ -948,6 +951,18 @@ void main() {
       ..current = _summary(status: RoomStatus.active, earned: 2, active: 2, n0: 2, goal: 4, total: 6);
     await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
     await tester.pumpAndSettle();
+    // 진행 중에는 피드를 가리지 않게 더보기 메뉴에서 정한다.
+    expect(find.text('장소 인증 (꺼짐)'), findsNothing);
+    await tester.tap(find.byKey(const Key('roomMenu')));
+    await tester.pumpAndSettle();
+    expect(find.text('인증 장소 정하기'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    // 모집 중에는 방장에게 바로 권한다.
+    rooms.current = _summary();
+    await tester.pumpWidget(_wrap(RoomScreen(key: UniqueKey(), rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
+    await tester.pumpAndSettle();
     expect(find.text('장소 인증 (꺼짐)'), findsOneWidget);
     expect(find.text('정하기'), findsOneWidget);
   });
@@ -1096,6 +1111,12 @@ void main() {
     await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
     await tester.pumpAndSettle();
     expect(find.text('오늘 2명 중 1명이 인증했어요'), findsOneWidget);
+    // 위쪽 참가자 줄: 오늘 인증한 사람에게 체크가 붙는다.
+    expect(find.text('오늘 1/2명'), findsOneWidget);
+    expect(find.byKey(const Key('todayDone-영희')), findsOneWidget);
+    expect(find.byKey(const Key('todayDone-명재')), findsNothing);
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
     expect(find.descendant(of: find.byKey(const Key('day0')), matching: find.text('1/2명')), findsOneWidget);
     expect(find.text('1일차 · 오늘'), findsOneWidget);
 
@@ -1103,7 +1124,11 @@ void main() {
       _feedItem(nick: '명재', media: FeedMedia.none, note: '책상 끝', isMe: true),
       ...rooms.feedItems,
     ];
-    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.tap(find.byKey(const Key('roomMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('새로고침'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('피드'));
     await tester.pumpAndSettle();
     expect(find.text('🎉 오늘 모두 인증 완료!'), findsOneWidget);
   });
@@ -1131,6 +1156,9 @@ void main() {
     final rooms = _FakeRooms();
     await tester.pumpWidget(_wrap(
         RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: const Duration(seconds: 5))));
+    await tester.pumpAndSettle();
+    expect(find.text('모집 중 · 1/4명'), findsOneWidget);
+    await tester.tap(find.text('기록'));
     await tester.pumpAndSettle();
     expect(find.text('참가자 1명'), findsOneWidget);
 
@@ -1164,13 +1192,24 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byKey(const Key('chatUnread')), findsOneWidget);
-    expect(find.text('새 메시지 2개'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('chatUnread')), matching: find.text('2')), findsOneWidget);
 
-    await tester.tap(find.text('새 메시지 2개'));
+    // 채팅 탭을 열면 진행도는 한 줄로 줄고, 대화가 보인다.
+    await tester.tap(find.text('채팅'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('slimHeader')), findsOneWidget);
+    expect(find.text('너도 해'), findsOneWidget);
     expect(find.byKey(const Key('chatUnread')), findsNothing);
+    expect(find.text('오늘 인증하기'), findsNothing);
+
+    // 보고 나오면 다시 세지 않는다.
+    await tester.tap(find.text('피드'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('chatUnread')), findsNothing);
+    expect(find.byKey(const Key('slimHeader')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -1267,10 +1306,15 @@ void main() {
       );
     await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
     await tester.pumpAndSettle();
-    expect(find.text('5일 책 10쪽 읽기 챌린지'), findsOneWidget);
-    expect(find.text('5일 인증'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('roomTitle'))).data, '책 10쪽 읽기');
+    expect(tester.widget<Text>(find.byKey(const Key('roomHeaderLine'))).data, '1일차 / 5일 · 참가자 1명');
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('day4')), findsOneWidget);
-    expect(find.textContaining('책 10쪽 읽기를 하고'), findsOneWidget);
+    // 기록 탭에는 인증 버튼이 없고, 피드로 돌아오면 다시 보인다.
+    expect(find.text('오늘 인증하기'), findsNothing);
+    await tester.tap(find.text('피드'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('오늘 인증하기'));
     await tester.pumpAndSettle();
@@ -1306,7 +1350,9 @@ void main() {
       );
     await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
     await tester.pumpAndSettle();
-    expect(find.text('30일 20분 운동하기 챌린지'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('roomTitle'))).data, '20분 운동하기');
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('dayGrid')), findsOneWidget);
     expect(find.text('1 / 30'), findsOneWidget);
     expect(find.text('0 / 30'), findsOneWidget);
@@ -1385,7 +1431,7 @@ void main() {
       );
     await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
     await tester.pumpAndSettle();
-    expect(find.textContaining('기록 탭에서 언제든 다시 볼 수 있어요'), findsOneWidget);
+    expect(find.text('5일 챌린지 끝 · 참가자 1명'), findsOneWidget);
 
     await tester.tap(find.text('같은 친구들과 다시 하기'));
     await tester.pumpAndSettle();
@@ -1438,7 +1484,13 @@ void main() {
       onOpenChallenge: (id) async => opened.add(id),
     )));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('챌린지'));
+    // 보관함의 챌린지 기록 칸에 실제 개수가 보이고, 누르면 목록이 열린다.
+    await tester.scrollUntilVisible(find.byKey(const Key('openChallenges')), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byKey(const Key('openChallenges')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('openChallenges')), matching: find.text('2개')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('openChallenges')));
     await tester.pumpAndSettle();
     expect(find.text('2회차 · 5일 책 10쪽 읽기'), findsOneWidget);
     expect(find.text('5일 책 10쪽 읽기'), findsOneWidget);
