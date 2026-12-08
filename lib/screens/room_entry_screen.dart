@@ -888,7 +888,8 @@ class _DetailsToggle extends StatelessWidget {
             const SizedBox(width: 6),
             Text('추천대로 정해 뒀어요', style: TextStyle(fontSize: 12, color: JdColors.faint)),
             const Spacer(),
-            Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: JdColors.subtle),
+            // 접혀 있으면 <, 펼치면 아래 화살표.
+            Icon(open ? Icons.expand_more_rounded : Icons.chevron_left_rounded, color: JdColors.subtle),
           ],
         ),
       ),
