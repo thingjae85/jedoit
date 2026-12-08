@@ -572,7 +572,7 @@ class _MissionScreenState extends State<MissionScreen> {
                       height: 22,
                       decoration: ShapeDecoration(
                         color: dayColor.color,
-                        shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: JdColors.edgeStrong, width: 1.5)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: JdColors.edgeStrong, width: 1.5)),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -646,7 +646,7 @@ class _MissionScreenState extends State<MissionScreen> {
           Row(
             children: [
               ClipPath(
-                clipper: const ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
+                clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14)))),
                 child: Image.memory(base64Decode(_photo!), width: 88, height: 88, fit: BoxFit.cover),
               ),
               const SizedBox(width: 12),
@@ -686,7 +686,7 @@ class _MissionScreenState extends State<MissionScreen> {
             ),
             Text('목표 ${formatDuration(target)}', style: TextStyle(fontSize: 13, color: JdColors.subtle)),
             const SizedBox(height: 10),
-            PixelBar(
+            SoftBar(
               value: target.inSeconds == 0 ? 1 : math.min(1, elapsed.inSeconds / target.inSeconds),
               color: JdColors.leaf,
               height: 12,
@@ -801,7 +801,7 @@ class _MissionScreenState extends State<MissionScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              PixelBar(
+              SoftBar(
                 value: target.inSeconds == 0 ? 1 : math.min(1, elapsed.inSeconds / target.inSeconds),
                 color: JdColors.leaf,
                 height: 12,
@@ -1056,7 +1056,7 @@ class _MissionScreenState extends State<MissionScreen> {
               children: [
                 if (past.hasPhoto) ...[
                   ClipPath(
-                    clipper: const ShapeBorderClipper(shape: PixelBorder(step: 2, steps: 1)),
+                    clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
                     child: Image.memory(base64Decode(past.photo!), width: 72, height: 72, fit: BoxFit.cover),
                   ),
                   const SizedBox(width: 10),
@@ -1283,7 +1283,7 @@ class _MissionResultViewState extends State<MissionResultView> with SingleTicker
               ] else if (r.hasPhoto) ...[
                 const SizedBox(height: 10),
                 ClipPath(
-                  clipper: const ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
+                  clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14)))),
                   child: AspectRatio(
                     aspectRatio: 4 / 3,
                     child: Image.memory(base64Decode(r.photo!), fit: BoxFit.cover, gaplessPlayback: true),
@@ -1315,7 +1315,7 @@ class BeforeAfterPair extends StatelessWidget {
               Text(label, style: TextStyle(fontSize: 12, color: JdColors.subtle, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               ClipPath(
-                clipper: const ShapeBorderClipper(shape: PixelBorder(step: 2, steps: 1)),
+                clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
                 child: AspectRatio(
                   aspectRatio: alignAspect,
                   child: Image.memory(base64Decode(photo), fit: BoxFit.cover, gaplessPlayback: true),

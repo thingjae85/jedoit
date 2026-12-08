@@ -516,7 +516,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!wasSignedIn && invite == null && _joined.isNotEmpty) return;
     final roomId = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => RoomEntryScreen(rooms: widget.rooms!, inviteCode: invite),
+        builder: (_) => RoomEntryScreen(rooms: widget.rooms!, inviteCode: invite, buddyId: _prefs.buddy),
       ),
     );
     if (roomId == null || !mounted) return;
@@ -881,38 +881,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     };
     return Scaffold(
       body: SeaBackdrop(child: body),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _selectTab,
-        destinations: JdColors.ocean
-            ? const [
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 0), selectedIcon: SeaTabIcon(index: 0, selected: true), label: '홈'),
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 1), selectedIcon: SeaTabIcon(index: 1, selected: true), label: '챌린지'),
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 2), selectedIcon: SeaTabIcon(index: 2, selected: true), label: '기록'),
-                NavigationDestination(
-                    icon: SeaTabIcon(index: 3), selectedIcon: SeaTabIcon(index: 3, selected: true), label: '마이'),
-              ]
-            : const [
-          NavigationDestination(
-              icon: Icon(Icons.check_box_outlined),
-              selectedIcon: Icon(Icons.check_box),
-              label: '홈'),
-          NavigationDestination(
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups),
-              label: '챌린지'),
-          NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month),
-              label: '기록'),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: '마이'),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: JdColors.edge))),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: _selectTab,
+          destinations: const [
+            NavigationDestination(
+                icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: '홈'),
+            NavigationDestination(
+                icon: Icon(Icons.people_outline_rounded), selectedIcon: Icon(Icons.people_rounded), label: '챌린지'),
+            NavigationDestination(
+                icon: Icon(Icons.calendar_today_outlined),
+                selectedIcon: Icon(Icons.calendar_today_rounded),
+                label: '기록'),
+            NavigationDestination(
+                icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: '마이'),
+          ],
+        ),
       ),
     );
   }
@@ -951,15 +937,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Text('${today.month}월 ${today.day}일 ${_weekdays[today.weekday - 1]}요일',
                         style: TextStyle(fontSize: 12, color: JdColors.subtle, letterSpacing: 0.2)),
                     const SizedBox(height: 2),
-                    Text('저두잇', style: gameText(size: 24, height: 1.2)),
+                    Text('저두잇',
+                        style: TextStyle(
+                            fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.6, height: 1.2, color: JdColors.ink)),
                   ],
                 ),
               ),
               CoinCounter(coins: _prefs.decor.available(state.coins), textKey: const Key('coins')),
             ],
           ),
-          if (JdColors.ocean) ...[const SizedBox(height: 10), const SeaWaves()],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (away >= 2) ...[
             _WelcomeBack(daysAway: away, buddy: buddy),
             const SizedBox(height: 12),
@@ -1033,11 +1020,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           Row(
             children: [
-              const Text('친구와 챌린지',
-                  style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5)),
+              Text('친구와 챌린지',
+                  style: jdTabTitle),
               const Spacer(),
               if (available)
                 IconButton(
@@ -1050,7 +1034,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 4),
           Text('혼자 하기 힘든 날엔 친구랑 같이 해 봐요. 원할 때만 써도 괜찮아요.',
               style: TextStyle(fontSize: 13, color: JdColors.subtle)),
-          if (JdColors.ocean) ...[const SizedBox(height: 12), const SeaWaves()],
           const SizedBox(height: 16),
           if (!available)
             const Card(
@@ -1087,8 +1070,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             if (_finished.isNotEmpty) ...[
               const SizedBox(height: 24),
-              const Text('최근에 끝난 챌린지',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              const SectionTitle(title: '최근에 끝난 챌린지'),
               const SizedBox(height: 4),
               Text('결과를 보고, 같은 친구들과 바로 다시 할 수 있어요. 지난 챌린지는 모두 기록 탭에 있어요.',
                   style: TextStyle(fontSize: 13, color: JdColors.subtle)),
@@ -1121,10 +1103,8 @@ class _WelcomeBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PixelPanel(
-      color: JdColors.cream,
-      border: JdColors.woodLight,
-      padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1553,11 +1533,13 @@ class _WeekStrip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    loadFailed ? '다시 불러오기' : '전체 기록 $recordCount개 보기',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.woodText),
+                  Flexible(
+                    child: Text(
+                      loadFailed ? '다시 불러오기' : '전체 기록 $recordCount개 보기',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.woodText),
+                    ),
                   ),
                   Icon(Icons.chevron_right_rounded, size: 18, color: JdColors.woodText),
                 ],
@@ -1565,8 +1547,8 @@ class _WeekStrip extends StatelessWidget {
             ),
           ),
         ),
-        PixelPanel(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(8, 14, 8, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1644,12 +1626,12 @@ class _DayCell extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: bg,
-        shape: PixelBorder(step: 3, steps: 1, side: BorderSide(color: edge, width: today ? 2 : 1.5)),
+        shape: CircleBorder(side: BorderSide(color: edge, width: today ? 2 : 1)),
       ),
       child: !done
           ? null
           : full
-              ? const PixelGlyph(rows: PixelCheck.markRows, palette: {'w': Colors.white}, size: 18)
+              ? const Icon(Icons.check_rounded, size: 18, color: Colors.white)
               : Text('$count',
                   style: TextStyle(
                       fontSize: 13,
@@ -1667,7 +1649,7 @@ class _Legend extends StatelessWidget {
           width: 10,
           height: 10,
           margin: const EdgeInsets.only(left: 3),
-          decoration: ShapeDecoration(color: c, shape: const PixelBorder(step: 1.5, steps: 1)),
+          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
         );
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1691,11 +1673,11 @@ class _MissionPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PixelPanel(
+    return AppCard(
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, indent: 52, color: JdColors.seam),
+            if (i > 0) Divider(height: 1, indent: 66, endIndent: 16, color: JdColors.seam),
             children[i],
           ],
         ],
@@ -1744,10 +1726,10 @@ class _MissionRow extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
           child: Row(
             children: [
-              MissionIcon(mission: m, done: completed, size: 38),
+              MissionIcon(mission: m, done: completed, size: 40),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1776,7 +1758,7 @@ class _MissionRow extends StatelessWidget {
                                   height: 12,
                                   decoration: ShapeDecoration(
                                     color: swatch,
-                                    shape: PixelBorder(step: 1, steps: 1, side: BorderSide(color: JdColors.edgeStrong, width: 1)),
+                                    shape: CircleBorder(side: BorderSide(color: JdColors.edgeStrong)),
                                   ),
                                 ),
                                 const SizedBox(width: 5),
@@ -1833,14 +1815,12 @@ class _AddMissionRow extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 24,
-              height: 24,
-              decoration: ShapeDecoration(
-                shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: JdColors.seamDark, width: 1.5)),
-              ),
-              child: Icon(Icons.add, size: 16, color: JdColors.woodText),
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: JdColors.paperDeep, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.add_rounded, size: 22, color: JdColors.woodText),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1868,12 +1848,11 @@ class _LetterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GamePanel(
-      depth: 3,
+    return AppCard(
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
           child: Row(
             children: [
               PixelGlyph(
@@ -1895,7 +1874,7 @@ class _LetterRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('미래의 나에게 · 편지함',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JdColors.ink)),
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.ink)),
                     Text(
                       arrived > 0
                           ? '새 편지 $arrived통이 도착했어요'
@@ -1970,11 +1949,12 @@ class _TodayMissions extends StatelessWidget {
           title: '오늘의 미션',
           note: '하나만 해도 충분해요',
           trailing: Text('$doneCount/${rows.length}',
-              key: const Key('planProgress'), style: gameText(size: 14, color: JdColors.woodText)),
+              key: const Key('planProgress'),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JdColors.subtle)),
         ),
         _ConditionPicker(selected: plan.condition, onChanged: onCondition),
         const SizedBox(height: 10),
-        PixelBar(value: rows.isEmpty ? 0 : doneCount / rows.length, color: JdColors.leaf, height: 8),
+        SoftBar(value: rows.isEmpty ? 0 : doneCount / rows.length, color: JdColors.leaf, height: 6),
         const SizedBox(height: 10),
         _MissionPanel(children: [
           for (final (i, slot, m) in rows)
@@ -2136,8 +2116,13 @@ class _ChallengeCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              Icon(r == null ? Icons.add_circle_outline : challengeIcon(r.kind), color: JdColors.together),
-              const SizedBox(width: 12),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: JdColors.togetherTint, borderRadius: BorderRadius.circular(14)),
+                child: Icon(r == null ? Icons.add_rounded : challengeIcon(r.kind), color: JdColors.together),
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2151,7 +2136,7 @@ class _ChallengeCard extends StatelessWidget {
                             fontSize: 13, color: JdColors.subtle)),
                     if (showProgress && (r!.goal ?? r.totalElements) > 0) ...[
                       const SizedBox(height: 10),
-                      PixelBar(
+                      SoftBar(
                         value: r.earned / (r.goal ?? r.totalElements),
                         color: JdColors.together,
                       ),
@@ -2223,7 +2208,11 @@ class _MyPage extends StatelessWidget {
     final scope = JdSkinScope.maybeOf(context);
     return Scaffold(
       backgroundColor: JdColors.ocean ? Colors.transparent : null,
-      appBar: AppBar(title: const Text('마이'), backgroundColor: JdColors.ocean ? Colors.transparent : null),
+      appBar: AppBar(
+          toolbarHeight: 64,
+          titleTextStyle: jdTabTitle,
+          title: const Text('마이'),
+          backgroundColor: JdColors.ocean ? Colors.transparent : null),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -2280,7 +2269,7 @@ class _SkinPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('테마', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: JdColors.ink)),
+        Text('테마', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: JdColors.ink)),
         const SizedBox(height: 4),
         Text('고르면 바로 바뀌고, 이 기기에 저장돼요.', style: TextStyle(fontSize: 13, color: JdColors.subtle)),
         const SizedBox(height: 12),
@@ -2288,7 +2277,19 @@ class _SkinPicker extends StatelessWidget {
           children: [
             for (final skin in JdSkin.values) ...[
               if (skin != JdSkin.values.first) const SizedBox(width: 12),
-              Expanded(child: _SkinOption(skin: skin, selected: skin == current, onTap: () => onPick(skin))),
+              Expanded(
+                child: JdSkin.choosable.contains(skin)
+                    ? _SkinOption(skin: skin, selected: skin == current, onTap: () => onPick(skin))
+                    // 아직 만드는 중인 스킨: 자물쇠를 달고, 누르면 개발 중이라고 알려 준다.
+                    : _SkinOption(
+                        skin: skin,
+                        selected: false,
+                        locked: true,
+                        onTap: () => ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(SnackBar(content: Text('${skin.label} 테마는 개발 중이에요'))),
+                      ),
+              ),
             ],
           ],
         ),
@@ -2298,21 +2299,22 @@ class _SkinPicker extends StatelessWidget {
 }
 
 class _SkinOption extends StatelessWidget {
-  const _SkinOption({required this.skin, required this.selected, required this.onTap});
+  const _SkinOption({required this.skin, required this.selected, required this.onTap, this.locked = false});
 
   final JdSkin skin;
   final bool selected;
+  final bool locked;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = skin == JdSkin.ocean ? JdPalette.oceanSkin : JdPalette.woodSkin;
-    final shape = PixelBorder(
-        step: 3, steps: 2, side: BorderSide(color: selected ? JdColors.woodText : JdColors.edge, width: selected ? 2.5 : 1.5));
+    final shape = JdShapes.round(
+        16, BorderSide(color: selected ? JdColors.woodText : JdColors.edge, width: selected ? 2 : 1));
     return Semantics(
       selected: selected,
       button: true,
-      label: '${skin.label} 테마',
+      label: locked ? '${skin.label} 테마, 개발 중' : '${skin.label} 테마',
       excludeSemantics: true,
       child: Material(
         key: Key('skin-${skin.name}'),
@@ -2326,8 +2328,10 @@ class _SkinOption extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 그 스킨의 바탕·판·버튼을 작게 보여 준다.
-                Container(
+                // 그 스킨의 바탕·판·버튼을 작게 보여 준다. 잠긴 스킨은 흐리게.
+                Opacity(
+                  opacity: locked ? 0.45 : 1,
+                  child: Container(
                   height: 72,
                   width: double.infinity,
                   decoration: BoxDecoration(
@@ -2338,7 +2342,8 @@ class _SkinOption extends StatelessWidget {
                           ? const [Color(0xFFEAF6F8), Color(0xFFC4E4EB)]
                           : [p.paper, p.paperDeep],
                     ),
-                    border: Border.all(color: p.edge, width: 1.5),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: p.edge),
                   ),
                   padding: const EdgeInsets.all(8),
                   child: Stack(
@@ -2363,13 +2368,13 @@ class _SkinOption extends StatelessWidget {
                                     colors: [Color(0xFFE9F7FA), Color(0xFFE9F7FA), Color(0xFF7CCBDD), Color(0xFF3896B2)],
                                   )
                                 : null,
-                            border: Border.all(
-                                color: skin == JdSkin.ocean ? const Color(0xFF4E93A6) : p.edgeStrong, width: 1.5),
+                            borderRadius: BorderRadius.circular(6),
                           ),
                         ),
                       ),
                     ],
                   ),
+                ),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -2379,6 +2384,7 @@ class _SkinOption extends StatelessWidget {
                           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: JdColors.ink)),
                     ),
                     if (selected) Icon(Icons.check_circle, size: 18, color: JdColors.woodText),
+                    if (locked) Icon(Icons.lock_rounded, key: const Key('skinLocked'), size: 16, color: JdColors.faint),
                   ],
                 ),
                 Text(skin.description, style: TextStyle(fontSize: 12, color: JdColors.subtle)),

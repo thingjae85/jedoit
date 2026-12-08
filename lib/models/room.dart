@@ -6,13 +6,13 @@ enum RoomStatus { recruiting, scheduled, active, finished, cancelled, expired }
 /// 방장이 방을 만들 때 고르는 인증 방식. 서버 값은 [serverName].
 enum CheckinMode {
   /// 다 한 뒤 사진 한 장 또는 5초 미만 동영상 + 한 줄
-  result('result', '결과 인증', '다 한 뒤 사진이나 5초 미만 동영상에 한 줄을 붙여요'),
+  result('result', '사진·영상 인증', '다 한 모습을 사진이나 5초 미만 영상으로 남겨요'),
 
   /// 시작할 때 '전' 사진 + 한 줄, 끝나고 '후' 사진 + 한 줄
-  beforeAfter('before_after', '전후 인증', '시작 전·끝난 뒤 사진을 한 줄씩 붙여 나란히 보여 줘요'),
+  beforeAfter('before_after', '전후 비교', '하기 전과 한 뒤 사진을 남겨 달라진 모습을 비교해요'),
 
   /// 사진 없이 '했어요' + 한 줄
-  light('light', '가벼운 인증', '사진 없이 "했어요"와 한 줄만 남겨요');
+  light('light', '간단한 기록', '사진 없이 "했어요"와 한 줄만 남겨요');
 
   const CheckinMode(this.serverName, this.label, this.description);
   final String serverName;

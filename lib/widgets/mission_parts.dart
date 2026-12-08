@@ -24,9 +24,9 @@ class CategoryBadge extends StatelessWidget {
       children: [
         Container(
           padding: EdgeInsets.symmetric(horizontal: small ? 6 : 8, vertical: small ? 2 : 3),
-          decoration: ShapeDecoration(
-            color: category.color.withValues(alpha: 0.16),
-            shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: category.color, width: 1)),
+          decoration: BoxDecoration(
+            color: category.color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(6),
           ),
           child: Text(category.label,
               style: TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: _darker(category.color))),
@@ -35,9 +35,9 @@ class CategoryBadge extends StatelessWidget {
           const SizedBox(width: 4),
           Container(
             padding: EdgeInsets.symmetric(horizontal: small ? 6 : 8, vertical: small ? 2 : 3),
-            decoration: const ShapeDecoration(
-              color: Color(0xFFFFF1C2),
-              shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: Color(0xFFD9A21B), width: 1)),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF1C2),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Text('특별',
                 style: TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: const Color(0xFF8A6100))),
@@ -64,9 +64,9 @@ class MissionIcon extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: ShapeDecoration(
-        color: done ? JdColors.paperDeep : c.withValues(alpha: 0.18),
-        shape: PixelBorder(step: size >= 48 ? 4 : 3, steps: 2, side: BorderSide(color: done ? JdColors.seamDark : c, width: 1.5)),
+      decoration: BoxDecoration(
+        color: done ? JdColors.paperDeep : c.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(size * 0.3),
       ),
       child: Icon(done ? Icons.check_rounded : mission.icon, size: size * 0.52, color: done ? JdColors.faint : _darker(c)),
     );

@@ -14,8 +14,12 @@ enum JdSkin {
   final String label;
   final String description;
 
+  /// 지금 마이 탭에서 고를 수 있는 스킨. 바다 상어는 그림 정리가 끝날 때까지 잠가 둔다.
+  static const choosable = [JdSkin.wood];
+
+  /// 저장된 이름의 스킨. 고를 수 없는 스킨이면 기본 스킨으로 연다.
   static JdSkin fromName(String? name) =>
-      JdSkin.values.firstWhere((s) => s.name == name, orElse: () => JdSkin.wood);
+      choosable.firstWhere((s) => s.name == name, orElse: () => JdSkin.wood);
 }
 
 /// 스킨 하나의 색 묶음. 이름은 기본 스킨 기준으로 지었다 (바다 스킨의 wood는 물빛 강조색).
@@ -99,10 +103,10 @@ class JdPalette {
     ink: Color(0xFF26231F),
     subtle: Color(0xFF5E5A52),
     faint: Color(0xFF6A665E),
-    line: Color(0xFFE9E2D4),
-    paper: Color(0xFFFAF6EE),
-    paperDeep: Color(0xFFF2ECE0),
-    seam: Color(0xFFE4DBCA),
+    line: Color(0xFFECE8E1),
+    paper: Color(0xFFF6F4F0),
+    paperDeep: Color(0xFFEFECE6),
+    seam: Color(0xFFEAE6DF),
     seamDark: Color(0xFFCBBFA8),
     wood: Color(0xFFC98B4F),
     woodLight: Color(0xFFF0D6AE),
@@ -111,10 +115,10 @@ class JdPalette {
     leafDeep: Color(0xFF2F7350),
     roomNavy: Color(0xFF22344A),
     roomNavyDeep: Color(0xFF172534),
-    cream: Color(0xFFFFF8EA),
+    cream: Color(0xFFFFFFFF),
     outline: Color(0xFF4A3527),
-    edge: Color(0xFFE0D2BC),
-    edgeStrong: Color(0xFFC9B08F),
+    edge: Color(0xFFE9E5DE),
+    edgeStrong: Color(0xFFD6CDBF),
     woodDeep: Color(0xFFA2693A),
     leafLip: Color(0xFF2B6847),
     creamLip: Color(0xFFE2CFAE),
@@ -138,10 +142,10 @@ class JdPalette {
     ink: Color(0xFF12303D),
     subtle: Color(0xFF41606B),
     faint: Color(0xFF4C6B75),
-    line: Color(0xFFD2E9EE),
-    paper: Color(0xFFEAF6F8),
-    paperDeep: Color(0xFFDAEEF2),
-    seam: Color(0xFFC9E3EA),
+    line: Color(0xFFDCEBEF),
+    paper: Color(0xFFF0F6F8),
+    paperDeep: Color(0xFFE3EFF2),
+    seam: Color(0xFFDCEAEE),
     seamDark: Color(0xFF9CC9D4),
     wood: Color(0xFF3C98B2),
     woodLight: Color(0xFFCDEBF1),
@@ -150,10 +154,10 @@ class JdPalette {
     leafDeep: Color(0xFF1F6E8E),
     roomNavy: Color(0xFF22344A),
     roomNavyDeep: Color(0xFF172534),
-    cream: Color(0xFFF6FCFD),
+    cream: Color(0xFFFFFFFF),
     outline: Color(0xFF163C4A),
-    edge: Color(0xFFBFE0E7),
-    edgeStrong: Color(0xFF7DBACA),
+    edge: Color(0xFFDAE9ED),
+    edgeStrong: Color(0xFFB4D3DC),
     woodDeep: Color(0xFF155470),
     leafLip: Color(0xFF185A75),
     creamLip: Color(0xFFC3E2E9),
@@ -250,23 +254,38 @@ abstract final class JdColors {
       : [soloTint, togetherChip, const Color(0xFFEEEAFE), const Color(0xFFE3EFFB), const Color(0xFFFFF4D6)];
 }
 
-/// 모든 화면이 같은 모양을 쓰도록 정한 판·버튼 모양.
-/// - 묶음 판(카드): 크림색 바탕에 짙은 갈색 2px 테두리, 계단 모서리.
-/// - 채운 버튼: 같은 테두리에 아래 턱이 있는 키캡 모양.
-/// - 입력 칸·칩·보조 버튼: 얇은 테두리의 작은 계단 모서리.
+/// 앱 화면(목록·입력·설정·탭)의 모양. 둥근 모서리에 옅은 한 줄 테두리로 깔끔하게 정돈한다.
+/// 도트 계단 모서리([PixelBorder])와 두툼한 게임 판([GamePanel])은 방·캐릭터·꾸미기·보상처럼
+/// 게임 느낌을 살릴 곳에만 쓴다.
 abstract final class JdShapes {
-  static PixelBorder get card => PixelBorder(step: 3, steps: 2, side: BorderSide(color: JdColors.edge, width: 1.5));
-  static PixelBorder get key => PixelBorder(step: 3, steps: 2, lip: 4, side: BorderSide(color: JdColors.edgeStrong, width: 1.5));
-  static PixelBorder get keySmall => PixelBorder(step: 2, steps: 2, lip: 3, side: BorderSide(color: JdColors.edgeStrong, width: 1.5));
-  static PixelBorder get chip => PixelBorder(step: 2, steps: 1, side: BorderSide(color: JdColors.edge, width: 1.5));
-  static PixelBorder get chipOn => PixelBorder(step: 2, steps: 1, side: BorderSide(color: JdColors.edgeStrong, width: 1.5));
+  static const double radiusCard = 18;
+  static const double radiusButton = 14;
+  static const double radiusSoft = 12;
 
-  /// 판 안의 작은 판·사진 틀: 얇은 테두리.
-  static PixelBorder get soft => PixelBorder(step: 3, steps: 2, side: BorderSide(color: JdColors.seam, width: 1.5));
+  static RoundedRectangleBorder round(double r, [BorderSide side = BorderSide.none]) =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(r), side: side);
+
+  /// 묶음 판(카드).
+  static RoundedRectangleBorder get card => round(radiusCard, BorderSide(color: JdColors.edge));
+
+  /// 큰 버튼.
+  static RoundedRectangleBorder get key => round(radiusButton);
+  static RoundedRectangleBorder get keySmall => round(radiusSoft, BorderSide(color: JdColors.edgeStrong));
+
+  /// 고르는 칩(알약 모양).
+  static StadiumBorder get chip => StadiumBorder(side: BorderSide(color: JdColors.edge));
+  static StadiumBorder get chipOn => StadiumBorder(side: BorderSide(color: JdColors.soloText, width: 1.2));
+
+  /// 판 안의 작은 판·사진 틀.
+  static RoundedRectangleBorder get soft => round(radiusSoft, BorderSide(color: JdColors.seam));
 
   /// 테두리 없는 작은 이름표·배지.
-  static const tag = PixelBorder(step: 2, steps: 1);
+  static const tag = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6)));
 }
+
+/// 탭 첫 화면의 큰 제목.
+TextStyle get jdTabTitle =>
+    TextStyle(fontFamily: kAppFont, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: JdColors.ink);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(
@@ -281,9 +300,7 @@ ThemeData buildTheme() {
     outline: JdColors.seamDark,
     error: const Color(0xFFB3261E),
   );
-  const gameText = TextStyle(fontFamily: kGameFont, fontSize: 16, fontWeight: FontWeight.w800);
-  final disabledFill = WidgetStateProperty.resolveWith<Color?>(
-      (states) => states.contains(WidgetState.disabled) ? JdColors.paperDeep : null);
+  const buttonText = TextStyle(fontFamily: kAppFont, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -0.2);
   return ThemeData(
     useMaterial3: true,
     fontFamily: kAppFont,
@@ -296,7 +313,8 @@ ThemeData buildTheme() {
       centerTitle: false,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: TextStyle(fontFamily: kGameFont, fontSize: 18, fontWeight: FontWeight.w800, color: JdColors.ink),
+      titleTextStyle: TextStyle(
+          fontFamily: kAppFont, fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: JdColors.ink),
     ),
     cardTheme: CardThemeData(
       color: JdColors.cream,
@@ -308,60 +326,56 @@ ThemeData buildTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size.fromHeight(54)),
+        minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
         shape: WidgetStatePropertyAll(JdShapes.key),
-        textStyle: const WidgetStatePropertyAll(gameText),
-        backgroundColor: disabledFill,
+        textStyle: const WidgetStatePropertyAll(buttonText),
+        backgroundColor: WidgetStateProperty.resolveWith<Color?>(
+            (states) => states.contains(WidgetState.disabled) ? JdColors.paperDeep : null),
         foregroundColor: WidgetStateProperty.resolveWith<Color?>(
             (states) => states.contains(WidgetState.disabled) ? JdColors.faint : null),
-        side: WidgetStateProperty.resolveWith((states) => BorderSide(
-            color: states.contains(WidgetState.disabled) ? JdColors.edge : JdColors.edgeStrong, width: 1.5)),
         elevation: const WidgetStatePropertyAll(0),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
-        shape: WidgetStatePropertyAll(JdShapes.keySmall),
+        shape: WidgetStatePropertyAll(JdShapes.round(JdShapes.radiusButton)),
         backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled) ? JdColors.paperDeep : JdColors.cream),
         foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled) ? JdColors.faint : JdColors.outline),
-        side: WidgetStateProperty.resolveWith((states) => BorderSide(
-            color: states.contains(WidgetState.disabled) ? JdColors.edge : JdColors.edgeStrong, width: 1.5)),
+            (states) => states.contains(WidgetState.disabled) ? JdColors.faint : JdColors.ink),
+        side: WidgetStateProperty.resolveWith((states) =>
+            BorderSide(color: states.contains(WidgetState.disabled) ? JdColors.edge : JdColors.edgeStrong)),
         textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontFamily: kGameFont, fontSize: 15, fontWeight: FontWeight.w700)),
+            TextStyle(fontFamily: kAppFont, fontSize: 15, fontWeight: FontWeight.w600)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: JdColors.woodText,
-        shape: const PixelBorder(step: 2, steps: 1),
-        textStyle: const TextStyle(fontFamily: kGameFont, fontSize: 14, fontWeight: FontWeight.w700),
+        shape: JdShapes.round(10),
+        textStyle: const TextStyle(fontFamily: kAppFont, fontSize: 14, fontWeight: FontWeight.w600),
       ),
-    ),
-    iconButtonTheme: const IconButtonThemeData(
-      style: ButtonStyle(shape: WidgetStatePropertyAll(PixelBorder(step: 2, steps: 2))),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        shape: const WidgetStatePropertyAll(PixelBorder(step: 2, steps: 2)),
-        side: WidgetStatePropertyAll(BorderSide(color: JdColors.edgeStrong, width: 1.5)),
+        shape: WidgetStatePropertyAll(JdShapes.round(JdShapes.radiusSoft)),
+        side: WidgetStatePropertyAll(BorderSide(color: JdColors.edgeStrong)),
         backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? JdColors.woodLight : JdColors.cream),
         foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? JdColors.outline : JdColors.subtle),
         textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontFamily: kGameFont, fontSize: 14, fontWeight: FontWeight.w700)),
+            TextStyle(fontFamily: kAppFont, fontSize: 14, fontWeight: FontWeight.w600)),
         minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
       ),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: JdColors.cream,
-      selectedColor: JdColors.woodLight,
+      selectedColor: JdColors.soloTint,
       disabledColor: JdColors.paperDeep,
       shape: JdShapes.chip,
-      side: BorderSide(color: JdColors.edge, width: 1.5),
+      side: BorderSide(color: JdColors.edge),
       labelStyle: TextStyle(fontFamily: kAppFont, fontSize: 14, fontWeight: FontWeight.w600, color: JdColors.ink),
       iconTheme: IconThemeData(color: JdColors.woodText, size: 18),
       showCheckmark: false,
@@ -371,7 +385,7 @@ ThemeData buildTheme() {
           (states) => states.contains(WidgetState.selected) ? JdColors.woodText : JdColors.seamDark),
     ),
     checkboxTheme: CheckboxThemeData(
-      shape: const PixelBorder(step: 2, steps: 1),
+      shape: JdShapes.round(6),
       side: BorderSide(color: JdColors.edgeStrong, width: 1.5),
       fillColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected) ? JdColors.leaf : Colors.transparent),
@@ -379,50 +393,58 @@ ThemeData buildTheme() {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: JdColors.cream,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       labelStyle: TextStyle(color: JdColors.subtle),
-      floatingLabelStyle: TextStyle(color: JdColors.woodText, fontWeight: FontWeight.w700),
+      hintStyle: TextStyle(color: JdColors.faint),
+      floatingLabelStyle: TextStyle(color: JdColors.woodText, fontWeight: FontWeight.w600),
       border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(3), borderSide: BorderSide(color: JdColors.edge, width: 1.5)),
+          borderRadius: BorderRadius.circular(JdShapes.radiusSoft), borderSide: BorderSide(color: JdColors.edge)),
       enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(3), borderSide: BorderSide(color: JdColors.edge, width: 1.5)),
+          borderRadius: BorderRadius.circular(JdShapes.radiusSoft), borderSide: BorderSide(color: JdColors.edge)),
       focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(3), borderSide: BorderSide(color: JdColors.woodText, width: 1.5)),
+          borderRadius: BorderRadius.circular(JdShapes.radiusSoft),
+          borderSide: BorderSide(color: JdColors.woodText, width: 1.5)),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: JdColors.cream,
       surfaceTintColor: Colors.transparent,
-      shape: JdShapes.card,
-      titleTextStyle: TextStyle(fontFamily: kGameFont, fontSize: 18, fontWeight: FontWeight.w800, color: JdColors.ink),
+      shape: JdShapes.round(24),
+      titleTextStyle: TextStyle(
+          fontFamily: kAppFont, fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: JdColors.ink),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: JdColors.cream,
       surfaceTintColor: Colors.transparent,
-      shape: JdShapes.card,
+      showDragHandle: true,
+      dragHandleColor: JdColors.edgeStrong,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: JdColors.cream,
       surfaceTintColor: Colors.transparent,
-      shape: JdShapes.card,
+      shape: JdShapes.round(14, BorderSide(color: JdColors.edge)),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: JdColors.wood, linearTrackColor: JdColors.paperDeep),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: JdColors.paper,
+      backgroundColor: JdColors.cream,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: JdColors.woodLight,
-      indicatorShape: const PixelBorder(step: 3, steps: 2),
+      indicatorColor: JdColors.paperDeep,
+      indicatorShape: const StadiumBorder(),
       height: 64,
+      iconTheme: WidgetStateProperty.resolveWith((states) =>
+          IconThemeData(size: 24, color: states.contains(WidgetState.selected) ? JdColors.ink : JdColors.faint)),
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-            fontFamily: kGameFont,
+            fontFamily: kAppFont,
             fontSize: 12,
-            fontWeight: FontWeight.w700,
+            fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
             color: states.contains(WidgetState.selected) ? JdColors.ink : JdColors.faint,
           )),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: JdColors.roomNavyDeep,
-      shape: const PixelBorder(step: 3, steps: 2),
-      contentTextStyle: TextStyle(fontFamily: kAppFont, fontSize: 14, color: JdColors.cream),
+      backgroundColor: const Color(0xFF26231F),
+      shape: JdShapes.round(14),
+      contentTextStyle: const TextStyle(fontFamily: kAppFont, fontSize: 14, color: Colors.white),
       actionTextColor: JdColors.woodLight,
     ),
     dividerTheme: DividerThemeData(color: JdColors.seam, thickness: 1, space: 1),

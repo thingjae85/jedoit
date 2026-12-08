@@ -249,32 +249,37 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 2, right: 2, bottom: 8),
+      padding: const EdgeInsets.only(left: 2, right: 2, bottom: 10),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(title, style: gameText(size: 16)),
+          Text(title,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: JdColors.ink)),
           if (note != null) ...[
             const SizedBox(width: 8),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.only(bottom: 2),
+                padding: const EdgeInsets.only(top: 3),
                 child: Text(note!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: JdColors.subtle)),
               ),
             ),
-          ] else
-            const Spacer(),
-          if (trailing != null) trailing!,
+            if (trailing != null) trailing!,
+          ] else ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(alignment: Alignment.centerRight, child: trailing ?? const SizedBox.shrink()),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// 작은 테두리 버튼 (다른 걸로 같은 보조 동작).
+/// 작은 알약 버튼 (다른 걸로 같은 보조 동작).
 class TinyButton extends StatelessWidget {
   const TinyButton({super.key, required this.label, required this.onTap, this.icon});
 
@@ -283,13 +288,45 @@ class TinyButton extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => GameButton(
-        small: true,
-        label: label,
-        icon: icon == null ? null : Icon(icon, size: 13, color: JdColors.outline),
-        color: JdColors.cream,
-        lip: JdColors.creamLip,
+  Widget build(BuildContext context) {
+    final on = onTap != null;
+    final fg = on ? JdColors.ink : JdColors.faint;
+    return Material(
+      color: JdColors.cream,
+      shape: StadiumBorder(side: BorderSide(color: JdColors.edgeStrong)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
         onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 4)],
+              Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 흰 카드. 앱 화면(목록·기록·설정)의 묶음 판.
+class AppCard extends StatelessWidget {
+  const AppCard({super.key, required this.child, this.padding = EdgeInsets.zero, this.color});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        // 눌림·마우스 올림 표시가 카드 안에 그려지고 둥근 모서리 밖으로 새지 않게 Material로 감싼다.
+        color: color ?? JdColors.cream,
+        shape: JdShapes.card,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
       );
 }
 
@@ -798,9 +835,9 @@ class CoinCounter extends StatelessWidget {
   }
 }
 
-/// 도트 진행 막대. 얇은 테두리 칸 안을 [value]만큼 채운다.
-class PixelBar extends StatelessWidget {
-  const PixelBar({super.key, required this.value, this.color, this.height = 10});
+/// 둥근 진행 막대. 앱 화면의 진행도에 쓴다.
+class SoftBar extends StatelessWidget {
+  const SoftBar({super.key, required this.value, this.color, this.height = 8});
 
   final double value;
   final Color? color;
@@ -809,32 +846,15 @@ class PixelBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = value.clamp(0.0, 1.0).toDouble();
+    final radius = BorderRadius.circular(height);
     return Container(
       height: height,
-      padding: const EdgeInsets.all(2),
-      decoration: ShapeDecoration(
-        color: JdColors.paperDeep,
-        shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: JdColors.edge, width: 1.5)),
-      ),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
-          widthFactor: v,
-          heightFactor: 1,
-          // 바다 스킨: 물빛으로 채우고 위에 물마루 한 줄.
-          child: JdColors.ocean
-              ? const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0, 0.3, 0.3, 1],
-                      colors: [Color(0xFFE9FAFD), Color(0xFFE9FAFD), Color(0xFF5BB8CF), Color(0xFF3896B2)],
-                    ),
-                  ),
-                )
-              : ColoredBox(color: color ?? JdColors.wood),
-        ),
+      decoration: BoxDecoration(color: JdColors.paperDeep, borderRadius: radius),
+      alignment: Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: v,
+        heightFactor: 1,
+        child: DecoratedBox(decoration: BoxDecoration(color: color ?? JdColors.wood, borderRadius: radius)),
       ),
     );
   }

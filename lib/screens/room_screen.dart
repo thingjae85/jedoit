@@ -818,7 +818,7 @@ class _ProgressCard extends StatelessWidget {
     }
     final todayIndex = start == null ? -1 : today.difference(start).inDays;
 
-    return GamePanel(
+    return AppCard(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -925,9 +925,8 @@ class _ProgressCard extends StatelessWidget {
 }
 
 /// 일차 칸 모양: 오늘은 짙은 테두리, 나머지는 얇은 테두리.
-PixelBorder _dayShape(bool today) => PixelBorder(
-    step: 2,
-    steps: 1,
+RoundedRectangleBorder _dayShape(bool today) => RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(8),
     side: BorderSide(color: today ? JdColors.woodText : JdColors.edge, width: 1.5));
 
 /// 8일 이상 챌린지: 한 줄에 7칸씩 달력처럼. 모두 인증한 날은 진하게, 일부만 한 날은 옅게 칠한다.
