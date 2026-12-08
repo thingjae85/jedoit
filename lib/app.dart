@@ -22,7 +22,7 @@ class JeoduitApp extends StatefulWidget {
     this.rooms,
     this.drafts,
     this.space,
-    this.missionsFor = dailyMissions,
+    this.missionsFor,
     this.pickPhoto = pickPhotoFromDevice,
     this.skins = const SkinStore(),
   });
@@ -36,7 +36,7 @@ class JeoduitApp extends StatefulWidget {
   final SpaceStore? space;
 
   /// 그날 홈에 나올 기본 미션. 테스트에서 고정할 때만 바꾼다.
-  final List<Mission> Function(DateTime day) missionsFor;
+  final List<Mission> Function(DateTime day)? missionsFor;
   final PhotoPicker pickPhoto;
 
   /// 고른 스킨을 기기에 저장하는 곳.

@@ -6,6 +6,7 @@ import '../config.dart';
 import '../models/buddy.dart';
 import '../models/decor.dart';
 import '../models/mission.dart';
+import '../models/mission_plan.dart';
 import '../models/mission_record.dart';
 import '../models/return_days.dart';
 import '../models/room.dart';
@@ -13,6 +14,7 @@ import '../models/space.dart';
 import '../models/space_art.dart';
 import '../services/account_service.dart';
 import '../services/draft_store.dart';
+import '../services/mission_store.dart';
 import '../services/profile_photos.dart';
 import '../services/room_service.dart';
 import '../services/record_repository.dart';
@@ -21,11 +23,14 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/photo.dart';
 import '../widgets/jd_widgets.dart';
+import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/profile_photo.dart';
 import '../widgets/skin.dart';
 import '../widgets/space_view.dart';
 import 'decor_screen.dart';
+import 'letters_screen.dart';
+import 'mission_picker.dart';
 import 'mission_screen.dart';
 import 'records_screen.dart';
 import 'room_entry_screen.dart';
@@ -41,8 +46,10 @@ class HomeScreen extends StatefulWidget {
       this.rooms,
       this.drafts,
       this.space,
-      this.missionsFor = dailyMissions,
-      this.pickPhoto = pickPhotoFromDevice});
+      this.missionStore,
+      this.missionsFor,
+      this.pickPhoto = pickPhotoFromDevice,
+      this.takePhoto = takePhotoWithCamera});
 
   final RecordRepository repository;
   final AccountService? account;
@@ -52,15 +59,19 @@ class HomeScreen extends StatefulWidget {
   /// 내 공간 설정·내 미션·편지 저장소. 없으면 기기 저장소를 쓴다.
   final SpaceStore? space;
 
-  /// 그날 홈에 나올 기본 미션. 테스트에서 고정한다.
-  final List<Mission> Function(DateTime day) missionsFor;
+  /// 오늘의 미션·추천 습관·진행 중 타이머 저장소. 없으면 기기 저장소를 쓴다.
+  final MissionStore? missionStore;
+
+  /// 그날 추천 칸 3개를 고정한다 (테스트용). 없으면 규칙 기반 추천.
+  final List<Mission> Function(DateTime day)? missionsFor;
   final PhotoPicker pickPhoto;
+  final PhotoPicker takePhoto;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _homeTab = 0;
   static const _challengeTab = 1;
   static const _recordsTab = 2;
@@ -81,6 +92,16 @@ class _HomeScreenState extends State<HomeScreen> {
   late final SpaceStore _space = widget.space ?? SpaceStore();
   SpacePrefs _prefs = const SpacePrefs();
 
+  late final MissionStore _missions = widget.missionStore ?? MissionStore();
+  static const _recommender = MissionRecommender();
+
+  /// 오늘의 미션. 그날 처음 열 때 만들어 저장하고, 다시 열어도 그대로 쓴다.
+  DailyPlan? _plan;
+
+  /// 타이머·산책이 진행 중인 미션.
+  Set<String> _running = const {};
+  bool _planBusy = false;
+
   /// 방금 해낸 미션에 대한 캐릭터 한마디와 방에 생긴 변화.
   String? _reaction;
   String? _change;
@@ -96,8 +117,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     widget.account?.addListener(_onAccountChanged);
-    _refreshCount();
-    _loadPrefs();
+    WidgetsBinding.instance.addObserver(this);
+    _start();
     _loadRoom();
     // 초대 QR·링크로 열었으면 바로 참가 흐름을 띄운다 (Google 로그인 후 돌아와도 같은 방으로).
     if (_challengeAvailable && widget.drafts?.invite != null) {
@@ -111,7 +132,238 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     widget.account?.removeListener(_onAccountChanged);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _start() async {
+    await Future.wait([_refreshCount(), _loadPrefs()]);
+    await _ensurePlan();
+  }
+
+  /// 앱에 돌아오면 날짜가 바뀌었는지 보고 오늘의 미션을 새로 만든다.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _start();
+  }
+
+  /// 오늘 날짜의 미션이 없으면 만든다. 있으면 지운 내 미션만 정리한다.
+  Future<void> _ensurePlan() async {
+    if (_planBusy) return;
+    _planBusy = true;
+    try {
+      final now = DateTime.now();
+      final today = dayOf(now);
+      var plan = _plan ?? await _missions.loadPlan();
+      if (plan == null || !plan.isFor(today)) {
+        var stats = await _missions.loadStats();
+        plan = _recommender.build(
+          day: today,
+          records: _records,
+          mine: _prefs.customMissions,
+          stats: stats,
+          fixed: widget.missionsFor?.call(today),
+        );
+        stats = stats.shown(plan.day, [
+          for (final s in plan.slots)
+            if (s.source == SlotSource.recommended) s.missionId
+        ]);
+        await _missions.saveStats(stats);
+        await _missions.savePlan(plan);
+      } else {
+        // 목록에서 지운 내 미션은 아직 안 했으면 오늘의 미션에서도 뺀다.
+        final known = {for (final m in _prefs.customMissions) m.id};
+        final kept = [
+          for (final s in plan.slots)
+            if (!s.missionId.startsWith(customMissionPrefix) ||
+                known.contains(s.missionId) ||
+                rewardedOn(_records, s.missionId, today))
+              s
+        ];
+        if (kept.length != plan.slots.length) {
+          plan = plan.copyWith(slots: kept);
+          await _missions.savePlan(plan);
+        }
+      }
+      final running = await _missions.runningSessions();
+      if (mounted) {
+        setState(() {
+          _plan = plan;
+          _running = running;
+        });
+      }
+    } catch (_) {
+      // 저장소를 못 읽어도 기본 미션으로 홈은 그대로 보여 준다.
+      if (mounted && _plan == null) {
+        final today = dayOf(DateTime.now());
+        final fixed = (widget.missionsFor ?? dailyMissions)(today);
+        setState(() => _plan = _recommender.build(day: today, records: const [], fixed: fixed));
+      }
+    } finally {
+      _planBusy = false;
+    }
+  }
+
+  Future<void> _savePlan(DailyPlan plan) async {
+    setState(() => _plan = plan);
+    try {
+      await _missions.savePlan(plan);
+    } catch (_) {}
+  }
+
+  /// 슬롯에 해당하는 미션. 지운 내 미션이면 기록에 남은 이름으로 만든다.
+  Mission? _missionOf(PlanSlot slot) {
+    final known = missionById(slot.missionId);
+    if (known != null) return known;
+    for (final m in _prefs.customMissions) {
+      if (m.id == slot.missionId) return m;
+    }
+    for (final r in _records) {
+      if (r.missionId == slot.missionId) return Mission.custom(id: r.missionId, title: r.title ?? '내 미션');
+    }
+    return null;
+  }
+
+  bool _doneToday(String missionId) => rewardedOn(_records, missionId, DateTime.now());
+
+  /// 컨디션을 고르면 아직 안 한 추천 미션을 그 컨디션에 맞게 다시 고른다.
+  Future<void> _setCondition(Condition? condition) async {
+    final plan = _plan;
+    if (plan == null) return;
+    final today = dayOf(DateTime.now());
+    final stats = await _missions.loadStats();
+    final slots = [...plan.slots];
+    if (widget.missionsFor == null) {
+      for (var i = 0; i < slots.length; i++) {
+        final s = slots[i];
+        if (s.source != SlotSource.recommended || s.group == null || _doneToday(s.missionId)) continue;
+        final next = _recommender.pick(
+          group: s.group!,
+          day: today,
+          condition: condition,
+          records: _records,
+          stats: stats,
+          exclude: {for (final o in slots) if (o.missionId != s.missionId) o.missionId, ...plan.swapped},
+          salt: s.group!.index,
+        );
+        if (next != null) slots[i] = PlanSlot(missionId: next.id, group: s.group);
+      }
+    }
+    await _savePlan(DailyPlan(
+      day: plan.day,
+      slots: [for (final s in slots) _doneToday(s.missionId) ? s : s.copyWith(clearLevel: true)],
+      condition: condition,
+      swapped: plan.swapped,
+    ));
+  }
+
+  /// 추천 미션 하나를 같은 갈래의 다른 미션으로 바꾼다. 이미 한 미션은 바꿀 수 없다.
+  Future<void> _swap(int index) async {
+    final plan = _plan;
+    if (plan == null || index >= plan.slots.length) return;
+    final slot = plan.slots[index];
+    if (_doneToday(slot.missionId)) return;
+    final today = dayOf(DateTime.now());
+    var stats = await _missions.loadStats();
+    final swapped = [...plan.swapped, slot.missionId];
+    final group = slot.group ??
+        switch (_missionOf(slot)?.category) {
+          MissionCategory.daily => SlotGroup.daily,
+          MissionCategory.growth => SlotGroup.growth,
+          _ => SlotGroup.discoveryOrJournal,
+        };
+    var next = _recommender.pick(
+      group: group,
+      day: today,
+      condition: plan.condition,
+      records: _records,
+      stats: stats,
+      exclude: {for (final s in plan.slots) s.missionId, ...swapped},
+      salt: group.index + swapped.length * 13,
+    );
+    // 갈래의 미션을 다 돌아봤으면 처음 뺀 것부터 다시 나온다.
+    next ??= _recommender.pick(
+      group: group,
+      day: today,
+      condition: plan.condition,
+      records: _records,
+      stats: stats,
+      exclude: {for (final s in plan.slots) s.missionId},
+      salt: group.index + swapped.length * 13,
+    );
+    if (next == null || !mounted) return;
+    stats = stats.swapped(slot.missionId);
+    await _missions.saveStats(stats);
+    final slots = [...plan.slots];
+    slots[index] = PlanSlot(missionId: next.id, group: group, source: slot.source);
+    await _savePlan(plan.copyWith(slots: slots, swapped: swapped));
+  }
+
+  /// 목록에서 골라 오늘의 미션에 더한다 (5개까지).
+  Future<void> _addMission({int tab = 0}) async {
+    final plan = _plan;
+    if (plan == null) return;
+    if (plan.full) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('오늘의 미션은 $kMaxActiveMissions개까지예요. 하나를 빼고 더해 주세요')),
+      );
+      return;
+    }
+    final picked = await showMissionPicker(
+      context,
+      inPlan: {for (final s in plan.slots) s.missionId},
+      custom: _prefs.customMissions,
+      saveCustom: (list) async {
+        await _space.saveCustomMissions(list);
+        await _loadPrefs();
+      },
+      initialTab: tab,
+    );
+    if (!mounted) return;
+    final current = _plan ?? plan;
+    if (picked == null || current.contains(picked.id) || current.full) {
+      await _ensurePlan();
+      return;
+    }
+    await _savePlan(current.copyWith(slots: [...current.slots, PlanSlot(missionId: picked.id, source: SlotSource.added)]));
+    await _ensurePlan();
+  }
+
+  Future<void> _removeSlot(int index) async {
+    final plan = _plan;
+    if (plan == null || index >= plan.slots.length) return;
+    if (_doneToday(plan.slots[index].missionId)) return;
+    await _savePlan(plan.copyWith(slots: [...plan.slots]..removeAt(index)));
+  }
+
+  Future<void> _setSlotLevel(String missionId, int level) async {
+    final plan = _plan;
+    if (plan == null) return;
+    await _savePlan(plan.copyWith(slots: [
+      for (final s in plan.slots) s.missionId == missionId ? s.copyWith(level: level) : s,
+    ]));
+  }
+
+  /// 오늘 한 미션을 누르면 남긴 기록을 본다.
+  Future<void> _showDone(Mission mission) async {
+    final today = DateTime.now();
+    final record = _records.firstWhere(
+      (r) => r.missionId == mission.id && sameDay(r.completedAt, today),
+      orElse: () => _records.first,
+    );
+    await showRecordDetail(context, record);
+  }
+
+  Future<void> _openLetters() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LettersScreen(
+          store: _space,
+          onWrite: () => _openMission(missionById('letter')!),
+        ),
+      ),
+    );
+    await _loadPrefs();
   }
 
   void _onAccountChanged() {
@@ -329,26 +581,63 @@ class _HomeScreenState extends State<HomeScreen> {
     _framePixels = latest == null ? null : photoPixels(latest.photo!);
   }
 
-  Future<void> _openMission(Mission mission, {DiscoveryTheme? theme}) async {
-    final before = _records.length;
+  Future<void> _openMission(Mission mission) async {
+    final now = DateTime.now();
+    final today = dayOf(now);
+    final plan = _plan;
+    PlanSlot? slot;
+    for (final s in plan?.slots ?? const <PlanSlot>[]) {
+      if (s.missionId == mission.id) slot = s;
+    }
+    final level = slot != null && plan != null ? plan.levelOf(slot) : (plan?.condition ?? Condition.normal).defaultLevel;
     final saved = await Navigator.of(context).push<MissionRecord>(
       MaterialPageRoute(
         builder: (_) => MissionScreen(
-            mission: mission, repository: widget.repository, theme: theme, pickPhoto: widget.pickPhoto),
+          mission: mission,
+          repository: widget.repository,
+          theme: mission.id == 'discovery' ? discoveryThemeFor(today, rerolled: _prefs.rerolled(today)) : null,
+          dayColor: mission.id == 'today_color' ? dayColorFor(today) : null,
+          level: level,
+          records: _records,
+          store: _missions,
+          space: _space,
+          pickPhoto: widget.pickPhoto,
+          takePhoto: widget.takePhoto,
+          onRerollTheme: _prefs.rerolled(today)
+              ? null
+              : () async {
+                  await _reroll(today);
+                  return discoveryThemeFor(today, rerolled: true);
+                },
+          onLevelChanged: slot == null ? null : (l) => _setSlotLevel(mission.id, l),
+        ),
       ),
     );
+    final before = countedRecords(_records);
     await _refreshCount();
-    if (saved == null) return;
+    if (saved == null) {
+      await _ensurePlan();
+      return;
+    }
+    if (saved.counts) {
+      try {
+        await _missions.saveStats((await _missions.loadStats()).completed(mission.category));
+      } catch (_) {}
+    }
+    // 편지함에서 쓴 편지처럼 오늘의 미션에 없던 미션은 목록에 더하지 않는다.
+    await _loadPrefs();
+    await _ensurePlan();
     final message = await _saveToAccount(saved.withoutPhoto());
     if (!mounted) return;
 
-    final count = _loadFailed ? before + 1 : _records.length;
-    final event = spaceEventAt(count);
+    final count = _loadFailed ? before + (saved.counts ? 1 : 0) : countedRecords(_records);
+    final event = saved.counts ? spaceEventAt(count) : null;
     setState(() {
       _reaction = buddyReaction(mission, withPhoto: saved.hasPhoto, seed: count);
       final changes = [
         if (event != null && !event.opensRoom) '${_prefs.decor.roomName(event.roomId)} · ${event.line}',
         if (saved.hasPhoto) '사진이 벽 액자에 걸렸어요',
+        if (mission.proof == ProofType.letter) '편지를 봉인해 우편함에 넣었어요',
       ];
       _change = changes.isEmpty ? null : changes.join('\n');
     });
@@ -371,7 +660,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ..showSnackBar(
       SnackBar(
         duration: const Duration(seconds: 3),
-        content: Text('+$coinsPerMission 코인 · $message'),
+        content: Text(saved.counts ? '+${saved.coins} 코인 · $message' : message),
         action: offerSignIn
             ? SnackBarAction(label: 'Google 로그인', onPressed: _signIn)
             : null,
@@ -440,7 +729,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (go != true || !mounted) return;
-    await _openDecor(SpaceState.of(count), 'bedroom', isNightTime(DateTime.now()));
+    await _openDecor(_spaceState(), 'bedroom', isNightTime(DateTime.now()));
   }
 
   /// 잠긴 꾸미기를 눌렀을 때: 언제 열리는지 알려 주고, 상점은 미리 구경할 수 있게.
@@ -546,99 +835,15 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadPrefs();
   }
 
-  Future<String?> _askText({required String title, required String hint, required int maxLength, int maxLines = 1}) {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: maxLength,
-          maxLines: maxLines,
-          decoration: InputDecoration(hintText: hint),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(controller.text.trim()), child: const Text('저장')),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _addCustomMission() async {
-    final title = await _askText(
-        title: '내 미션 추가', hint: '예) 영양제 먹기', maxLength: customMissionTitleMax);
-    if (title == null || title.isEmpty || !mounted) return;
-    final list = [
-      ..._prefs.customMissions,
-      Mission.custom('$customMissionPrefix${DateTime.now().microsecondsSinceEpoch}', title),
-    ];
-    await _space.saveCustomMissions(list);
-    await _loadPrefs();
-  }
-
-  Future<void> _removeCustomMission(Mission mission) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('이 미션을 목록에서 뺄까요?'),
-        content: const Text('지금까지 남긴 기록은 그대로 있어요.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('빼기')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    await _space.saveCustomMissions(_prefs.customMissions.where((m) => m.id != mission.id).toList());
-    await _loadPrefs();
-  }
-
-  Future<void> _writeLetter() async {
-    final text = await _askText(
-        title: '미래의 나에게', hint: '일주일 뒤의 나에게 하고 싶은 말', maxLength: 300, maxLines: 5);
-    if (text == null || text.isEmpty || !mounted) return;
-    final now = DateTime.now();
-    await _space.saveLetters([
-      ..._prefs.letters,
-      FutureLetter(id: 'letter-${now.microsecondsSinceEpoch}', text: text, writtenAt: now),
-    ]);
-    await _loadPrefs();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('일주일 뒤에 방 우편함으로 도착해요')),
-    );
-  }
-
   Future<void> _openLetter(FutureLetter letter) async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('일주일 전의 내가 보낸 편지'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('${formatDateTime(letter.writtenAt)}에 썼어요',
-                  style: TextStyle(fontSize: 12, color: JdColors.subtle)),
-              const SizedBox(height: 12),
-              Text(letter.text, style: const TextStyle(fontSize: 15, height: 1.5)),
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('간직하기')),
-        ],
-      ),
-    );
+    await showLetter(context, letter);
     await _space.saveLetters([
       for (final l in _prefs.letters) l.id == letter.id ? l.open() : l,
     ]);
     await _loadPrefs();
   }
+
+  SpaceState _spaceState() => SpaceState.of(countedRecords(_records), coins: totalCoins(_records));
 
   /// 주간 날짜 칸을 누르면 그날이 골라진 기록 달력을 연다.
   void _openDay(DateTime day) {
@@ -649,7 +854,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _selectTab(int index) {
     if (index != _recordsTab) _recordsDay = null;
     if (index == _challengeTab) _loadRoom();
-    if (index == _homeTab) _refreshCount();
+    if (index == _homeTab) _start();
     setState(() {
       if (index == _recordsTab) _recordsVersion++;
       _tab = index;
@@ -717,13 +922,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final today = dayOf(now);
     final byDay = recordsByDay(_records);
     final todayRecords = byDay[today] ?? const <MissionRecord>[];
-    final todayMissions = todayRecords.map((r) => r.missionId).toSet();
     final away = _loadFailed ? 0 : daysAway(_records, today);
-    final state = SpaceState.of(_records.length);
+    final state = _spaceState();
     final shown = state.shownRoom(_prefs.pinnedRoom);
     final buddy = buddyById(_prefs.buddy);
-    final rerolled = _prefs.rerolled(today);
-    final theme = discoveryThemeFor(today, rerolled: rerolled);
+    final theme = discoveryThemeFor(today, rerolled: _prefs.rerolled(today));
+    final plan = _plan;
+    if (plan != null && !plan.isFor(today)) {
+      // 자정을 넘겨 화면이 그대로 열려 있으면 오늘의 미션을 새로 만든다.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensurePlan();
+      });
+    }
     final letters = _prefs.letters.where((l) => !l.opened && l.arrived(now)).toList();
     final night = isNightTime(now);
 
@@ -778,54 +988,20 @@ class _HomeScreenState extends State<HomeScreen> {
             onOpenLetter: _openLetter,
           ),
           const SizedBox(height: 26),
-          const SectionTitle(title: '오늘의 미션', note: '하나만 해도 충분해요'),
-          _MissionPanel(children: [
-            for (final mission in widget.missionsFor(today))
-              if (mission.kind == MissionKind.discovery)
-                _MissionRow(
-                  mission: mission,
-                  completed: todayMissions.contains(mission.id),
-                  subtitle: '주제: ${theme.title}',
-                  onTap: () => _openMission(mission, theme: theme),
-                  trailing: rerolled || todayMissions.contains(mission.id)
-                      ? null
-                      : TinyButton(
-                          label: '다른 걸로',
-                          icon: Icons.shuffle_rounded,
-                          onTap: () => _reroll(today),
-                        ),
-                )
-              else
-                _MissionRow(
-                  mission: mission,
-                  completed: todayMissions.contains(mission.id),
-                  onTap: () => _openMission(mission),
-                ),
-          ]),
-          const SizedBox(height: 22),
-          SectionTitle(
-            title: '내 미션',
-            note: '${_prefs.customMissions.length}/$maxCustomMissions',
+          _TodayMissions(
+            plan: plan != null && plan.isFor(today) ? plan : null,
+            missionOf: _missionOf,
+            done: _doneToday,
+            running: _running,
+            theme: theme,
+            dayColor: dayColorFor(today),
+            onCondition: _setCondition,
+            onOpen: (m) => _doneToday(m.id) ? _showDone(m) : _openMission(m),
+            onSwap: _swap,
+            onRemove: _removeSlot,
+            onAdd: () => _addMission(),
+            onMine: () => _addMission(tab: 5),
           ),
-          _MissionPanel(children: [
-            for (final mission in _prefs.customMissions)
-              _MissionRow(
-                mission: mission,
-                completed: todayMissions.contains(mission.id),
-                onTap: () => _openMission(mission),
-                trailing: IconButton(
-                  tooltip: '내 미션 빼기',
-                  icon: const Icon(Icons.close, size: 18),
-                  color: JdColors.faint,
-                  onPressed: () => _removeCustomMission(mission),
-                ),
-              ),
-            if (_prefs.customMissions.length < maxCustomMissions)
-              _AddMissionRow(
-                onTap: _addCustomMission,
-                hint: _prefs.customMissions.isEmpty ? '매일 하고 싶은 걸 2개까지 넣어 둘 수 있어요.' : null,
-              ),
-          ]),
           const SizedBox(height: 26),
           _WeekStrip(
             today: today,
@@ -838,7 +1014,11 @@ class _HomeScreenState extends State<HomeScreen> {
             onOpenDay: _openDay,
           ),
           const SizedBox(height: 14),
-          _LetterRow(onTap: _writeLetter),
+          _LetterRow(
+            onTap: _openLetters,
+            waiting: _prefs.letters.where((l) => !l.arrived(now)).length,
+            arrived: _prefs.letters.where((l) => l.arrived(now) && !l.opened).length,
+          ),
         ],
       ),
     );
@@ -1525,40 +1705,57 @@ class _MissionPanel extends StatelessWidget {
 }
 
 class _MissionRow extends StatelessWidget {
-  const _MissionRow(
-      {required this.mission,
-      required this.completed,
-      required this.onTap,
-      this.subtitle,
-      this.trailing});
+  const _MissionRow({
+    super.key,
+    required this.mission,
+    required this.level,
+    required this.completed,
+    required this.onTap,
+    this.running = false,
+    this.subtitle,
+    this.swatch,
+    this.tag,
+    this.trailing,
+  });
 
   final Mission mission;
+  final int level;
   final bool completed;
+  final bool running;
   final VoidCallback onTap;
 
   /// 제목 아래 한 줄 (예: 오늘의 발견 주제).
   final String? subtitle;
 
-  /// 오른쪽 끝 버튼. 없으면 타이머 시간을 보여 준다.
+  /// 오늘의 색깔 칸.
+  final Color? swatch;
+
+  /// '내 미션', '더한 미션' 같은 작은 표시.
+  final String? tag;
+
+  /// 오른쪽 끝 버튼 (바꾸기, 빼기).
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
+    final m = mission;
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 58),
+        constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
           child: Row(
             children: [
-              PixelCheck(checked: completed),
-              const SizedBox(width: 14),
+              MissionIcon(mission: m, done: completed, size: 38),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(mission.title,
+                    Text(m.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 15,
                             fontWeight: completed ? FontWeight.w400 : FontWeight.w600,
@@ -1566,32 +1763,53 @@ class _MissionRow extends StatelessWidget {
                             decoration: completed ? TextDecoration.lineThrough : null,
                             decorationColor: JdColors.seamDark)),
                     if (completed)
-                      Text('오늘 완료했어요 · 다시 해도 좋아요',
-                          style: TextStyle(fontSize: 12, color: JdColors.faint))
-                    else if (subtitle != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(subtitle!,
-                            style: TextStyle(fontSize: 12, color: JdColors.woodText, fontWeight: FontWeight.w600)),
+                      Text('오늘 완료했어요 · 눌러서 기록 보기', style: TextStyle(fontSize: 12, color: JdColors.faint))
+                    else ...[
+                      if (subtitle != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Row(
+                            children: [
+                              if (swatch != null) ...[
+                                Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: ShapeDecoration(
+                                    color: swatch,
+                                    shape: PixelBorder(step: 1, steps: 1, side: BorderSide(color: JdColors.edgeStrong, width: 1)),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Flexible(
+                                child: Text(subtitle!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12, color: JdColors.woodText, fontWeight: FontWeight.w600)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 3,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          CategoryBadge(category: m.category, special: m.special, small: true),
+                          if (running)
+                            Text('진행 중',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: JdColors.leafDeep)),
+                          if (tag != null) Text(tag!, style: TextStyle(fontSize: 11, color: JdColors.faint)),
+                          Text(missionMetaLine(m, level), style: TextStyle(fontSize: 11, color: JdColors.faint)),
+                          RewardTag(coins: m.rewardAt(level)),
+                        ],
                       ),
+                    ],
                   ],
                 ),
               ),
-              if (trailing != null)
-                trailing!
-              else if (mission.timerMinutes != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.timer_outlined, size: 14, color: JdColors.faint),
-                      const SizedBox(width: 3),
-                      Text('${mission.timerMinutes}분',
-                          style: TextStyle(fontSize: 12, color: JdColors.faint)),
-                    ],
-                  ),
-                ),
+              if (trailing != null) trailing! else const SizedBox(width: 8),
             ],
           ),
         ),
@@ -1627,7 +1845,7 @@ class _AddMissionRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('내 미션 추가',
+                  Text('미션 더하기',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.woodText)),
                   if (hint != null)
                     Text(hint!, style: TextStyle(fontSize: 12, color: JdColors.faint)),
@@ -1641,10 +1859,12 @@ class _AddMissionRow extends StatelessWidget {
   }
 }
 
-/// 미래의 나에게 편지 쓰기.
+/// 편지함 입구: 기다리는 편지와 새로 도착한 편지 수.
 class _LetterRow extends StatelessWidget {
-  const _LetterRow({required this.onTap});
+  const _LetterRow({required this.onTap, required this.waiting, required this.arrived});
   final VoidCallback onTap;
+  final int waiting;
+  final int arrived;
 
   @override
   Widget build(BuildContext context) {
@@ -1674,9 +1894,16 @@ class _LetterRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('미래의 나에게 편지 쓰기',
+                    Text('미래의 나에게 · 편지함',
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JdColors.ink)),
-                    Text('일주일 뒤에 방으로 도착해요', style: TextStyle(fontSize: 12, color: JdColors.faint)),
+                    Text(
+                      arrived > 0
+                          ? '새 편지 $arrived통이 도착했어요'
+                          : waiting > 0
+                              ? '봉인된 편지 $waiting통이 기다리고 있어요'
+                              : '7일, 30일, 100일 뒤의 나에게 편지를 써요',
+                      style: TextStyle(fontSize: 12, color: arrived > 0 ? JdColors.woodText : JdColors.faint),
+                    ),
                   ],
                 ),
               ),
@@ -1685,6 +1912,173 @@ class _LetterRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 오늘의 미션 판: 컨디션, 진행도, 미션 줄, 더하기.
+class _TodayMissions extends StatelessWidget {
+  const _TodayMissions({
+    required this.plan,
+    required this.missionOf,
+    required this.done,
+    required this.running,
+    required this.theme,
+    required this.dayColor,
+    required this.onCondition,
+    required this.onOpen,
+    required this.onSwap,
+    required this.onRemove,
+    required this.onAdd,
+    required this.onMine,
+  });
+
+  final DailyPlan? plan;
+  final Mission? Function(PlanSlot) missionOf;
+  final bool Function(String missionId) done;
+  final Set<String> running;
+  final DiscoveryTheme theme;
+  final DayColor dayColor;
+  final ValueChanged<Condition?> onCondition;
+  final ValueChanged<Mission> onOpen;
+  final ValueChanged<int> onSwap;
+  final ValueChanged<int> onRemove;
+  final VoidCallback onAdd;
+  final VoidCallback onMine;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = this.plan;
+    if (plan == null) {
+      return const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle(title: '오늘의 미션', note: '하나만 해도 충분해요'),
+          Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+        ],
+      );
+    }
+    final rows = <(int, PlanSlot, Mission)>[
+      for (var i = 0; i < plan.slots.length; i++)
+        if (missionOf(plan.slots[i]) case final m?) (i, plan.slots[i], m),
+    ];
+    final doneCount = rows.where((r) => done(r.$3.id)).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          title: '오늘의 미션',
+          note: '하나만 해도 충분해요',
+          trailing: Text('$doneCount/${rows.length}',
+              key: const Key('planProgress'), style: gameText(size: 14, color: JdColors.woodText)),
+        ),
+        _ConditionPicker(selected: plan.condition, onChanged: onCondition),
+        const SizedBox(height: 10),
+        PixelBar(value: rows.isEmpty ? 0 : doneCount / rows.length, color: JdColors.leaf, height: 8),
+        const SizedBox(height: 10),
+        _MissionPanel(children: [
+          for (final (i, slot, m) in rows)
+            _MissionRow(
+              key: ValueKey('plan-${m.id}'),
+              mission: m,
+              level: plan.levelOf(slot),
+              completed: done(m.id),
+              running: running.contains(m.id),
+              subtitle: m.id == 'discovery'
+                  ? '주제: ${theme.title}'
+                  : m.id == 'today_color'
+                      ? '오늘의 색: ${dayColor.name}'
+                      : null,
+              swatch: m.id == 'today_color' ? dayColor.color : null,
+              tag: slot.source == SlotSource.recommended ? null : (slot.source == SlotSource.mine ? '내 미션' : '더한 미션'),
+              onTap: () => onOpen(m),
+              trailing: done(m.id)
+                  ? null
+                  : slot.source == SlotSource.recommended
+                      ? IconButton(
+                          key: ValueKey('swap-${m.id}'),
+                          tooltip: '다른 미션으로 바꾸기',
+                          icon: const Icon(Icons.shuffle_rounded, size: 20),
+                          color: JdColors.woodText,
+                          onPressed: () => onSwap(i),
+                        )
+                      : IconButton(
+                          key: ValueKey('remove-${m.id}'),
+                          tooltip: '오늘 목록에서 빼기',
+                          icon: const Icon(Icons.close, size: 18),
+                          color: JdColors.faint,
+                          onPressed: () => onRemove(i),
+                        ),
+            ),
+          if (!plan.full)
+            _AddMissionRow(
+              onTap: onAdd,
+              hint: '목록에서 고르거나 내 미션을 만들어요 (${plan.slots.length}/$kMaxActiveMissions)',
+            ),
+        ]),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            key: const Key('myMissions'),
+            onPressed: onMine,
+            icon: const Icon(Icons.star_outline_rounded, size: 18),
+            label: const Text('내 미션 관리'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 오늘의 컨디션. 고르지 않아도 되고, 다시 누르면 풀린다.
+class _ConditionPicker extends StatelessWidget {
+  const _ConditionPicker({required this.selected, required this.onChanged});
+  final Condition? selected;
+  final ValueChanged<Condition?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(selected == null ? '오늘 컨디션은 어때요? (선택)' : '컨디션에 맞춰 골랐어요',
+            style: TextStyle(fontSize: 12, color: JdColors.subtle)),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (final c in Condition.values) ...[
+              if (c.index > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: selected == c,
+                  child: InkWell(
+                    key: ValueKey('condition-${c.name}'),
+                    customBorder: JdShapes.chip,
+                    onTap: () => onChanged(selected == c ? null : c),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                      decoration: ShapeDecoration(
+                        color: selected == c ? JdColors.soloTint : JdColors.cream,
+                        shape: selected == c ? JdShapes.chipOn : JdShapes.chip,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('${c.emoji} ${c.label}',
+                            maxLines: 1,
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: selected == c ? JdColors.soloText : JdColors.subtle)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

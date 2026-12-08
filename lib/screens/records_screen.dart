@@ -8,8 +8,11 @@ import '../models/room.dart';
 import '../services/record_repository.dart';
 import '../theme.dart';
 import '../widgets/jd_widgets.dart';
+import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/skin.dart';
+import 'collection_screens.dart';
+import 'mission_screen.dart' show BeforeAfterPair;
 
 /// 개인 기록 목록. 기록 하나 삭제·전체 삭제는 확인창을 거친다.
 class RecordsScreen extends StatefulWidget {
@@ -46,6 +49,9 @@ class _RecordsScreenState extends State<RecordsScreen> {
   bool _deleting = false;
   late DateTime _selected = dayOf(widget.initialDay ?? DateTime.now());
   late DateTime _month = DateTime(_selected.year, _selected.month);
+
+  /// 기록을 나눠 보는 기준. null이면 달력으로 전체를 본다.
+  _RecordFilter? _filter;
 
   /// 기록 탭에서 지금 보는 칸: false면 내 미션, true면 챌린지.
   bool _showChallenges = false;
@@ -266,7 +272,95 @@ class _RecordsScreenState extends State<RecordsScreen> {
     );
   }
 
+  Widget _filterBar(List<MissionRecord> records) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('openAlbum'),
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => PhotoAlbumScreen(records: records))),
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                label: const Text('사진 앨범'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('openDex'),
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => MissionDexScreen(records: records))),
+                icon: const Icon(Icons.auto_stories_outlined, size: 18),
+                label: const Text('미션 도감'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 38,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: const Text('달력'),
+                  selected: _filter == null,
+                  onSelected: (_) => setState(() => _filter = null),
+                ),
+              ),
+              for (final f in _RecordFilter.all)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    key: ValueKey('filter-${f.label}'),
+                    label: Text(f.label),
+                    selected: _filter?.label == f.label,
+                    onSelected: (_) => setState(() => _filter = f),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  /// 기준에 맞는 기록을 날짜별로 모아 보여 준다.
+  Widget _filtered(List<MissionRecord> records, _RecordFilter filter) {
+    final list = [for (final r in records) if (filter.test(r)) r];
+    final byDay = recordsByDay(list);
+    final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      children: [
+        _filterBar(records),
+        Text('${filter.label} · ${list.length}개', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+        if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text('아직 이런 기록이 없어요.', style: TextStyle(color: JdColors.subtle)),
+          ),
+        for (final d in days) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 2),
+            child: Text('${d.month}월 ${d.day}일 (${_dowNames[d.weekday % 7]})',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.subtle)),
+          ),
+          for (final r in byDay[d]!) _RecordTile(record: r, onDelete: _deleting ? null : () => _deleteOne(r)),
+        ],
+      ],
+    );
+  }
+
   Widget _calendar(List<MissionRecord> records) {
+    final filter = _filter;
+    if (filter != null) return _filtered(records, filter);
     final byDay = recordsByDay(records);
     final today = dayOf(DateTime.now());
     final monthRecords = records.where((r) => dayOf(r.completedAt).year == _month.year && dayOf(r.completedAt).month == _month.month);
@@ -274,6 +368,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
+        _filterBar(records),
         Row(
           children: [
             const SizedBox(width: 4),
@@ -499,6 +594,24 @@ class _MonthGrid extends StatelessWidget {
   }
 }
 
+/// 기록을 나눠 보는 기준: 갈래 또는 수행 방식.
+class _RecordFilter {
+  const _RecordFilter(this.label, this.test);
+  final String label;
+  final bool Function(MissionRecord) test;
+
+  static final all = [
+    for (final c in MissionCategory.values) _RecordFilter(c.label, (r) => recordCategory(r) == c),
+    _RecordFilter('사진', (r) => r.hasPhoto),
+    _RecordFilter('타이머', (r) => recordProof(r) == ProofType.timer),
+    _RecordFilter('산책', (r) => recordProof(r) == ProofType.walk),
+    _RecordFilter('전후 비교', (r) => recordProof(r) == ProofType.beforeAfter),
+    _RecordFilter('감정·글', (r) => recordProof(r) == ProofType.journal),
+    _RecordFilter('편지', (r) => recordProof(r) == ProofType.letter),
+    _RecordFilter('특별', (r) => missionById(r.missionId)?.special ?? false),
+  ];
+}
+
 class _RecordTile extends StatelessWidget {
   const _RecordTile({required this.record, required this.onDelete});
 
@@ -509,104 +622,154 @@ class _RecordTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final time = record.completedAt.toLocal();
     final title = recordTitle(record);
+    final facts = recordFacts(record);
+    final category = recordCategory(record);
     return InkWell(
-      onTap: record.hasPhoto ? () => _showPhoto(context, record) : null,
+      onTap: () => showRecordDetail(context, record),
       customBorder: const PixelBorder(step: 2, steps: 1),
       child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 52),
-      child: Row(
-        children: [
-          if (record.hasPhoto)
-            Semantics(
-              label: '사진 크게 보기',
-              child: ClipPath(
-                key: ValueKey('recordPhoto-${record.id}'),
-                clipper: const ShapeBorderClipper(shape: PixelBorder(step: 2, steps: 1)),
-                child: Image.memory(base64Decode(record.photo!),
-                    width: 48, height: 48, fit: BoxFit.cover, gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const CheckSquare(checked: true)),
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              if (record.hasPhoto)
+                Semantics(
+                  label: '사진 크게 보기',
+                  child: ClipPath(
+                    key: ValueKey('recordPhoto-${record.id}'),
+                    clipper: const ShapeBorderClipper(shape: PixelBorder(step: 2, steps: 1)),
+                    child: Image.memory(base64Decode(record.photo!),
+                        width: 48, height: 48, fit: BoxFit.cover, gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => const CheckSquare(checked: true)),
+                  ),
+                )
+              else
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: ShapeDecoration(
+                    color: category.color.withValues(alpha: 0.16),
+                    shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: category.color, width: 1)),
+                  ),
+                  child: Center(
+                    child: emotionEmoji(record.emotion) != null
+                        ? Text(emotionEmoji(record.emotion)!, style: const TextStyle(fontSize: 22))
+                        : Icon(missionById(record.missionId)?.icon ?? Icons.check_rounded,
+                            size: 22, color: Color.lerp(category.color, Colors.black, 0.35)),
+                  ),
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15)),
+                    if (facts.isNotEmpty)
+                      Text(facts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: JdColors.woodText)),
+                    if (record.memo.isNotEmpty && record.data['letterId'] == null)
+                      Text(record.memo,
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: JdColors.faint)),
+                  ],
+                ),
               ),
-            )
-          else
-            const CheckSquare(checked: true),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 15)),
-                if (record.memo.isNotEmpty)
-                  Text(record.memo, style: TextStyle(fontSize: 12, color: JdColors.faint)),
-              ],
-            ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+                      style: TextStyle(fontSize: 12, color: JdColors.faint)),
+                  if (record.coins > 0) RewardTag(coins: record.coins),
+                ],
+              ),
+              IconButton(
+                tooltip: '삭제',
+                icon: const Icon(Icons.delete_outline, size: 20),
+                color: JdColors.faint,
+                onPressed: onDelete,
+              ),
+            ],
           ),
-          Text('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
-              style: TextStyle(fontSize: 12, color: JdColors.faint)),
-          IconButton(
-            tooltip: '삭제',
-            icon: const Icon(Icons.delete_outline, size: 20),
-            color: JdColors.faint,
-            onPressed: onDelete,
-          ),
-        ],
-      ),
+        ),
       ),
     );
   }
 }
 
-/// 미션 기록 사진을 크게 본다. 미션 이름·메모·시각을 함께 보여 준다.
-Future<void> _showPhoto(BuildContext context, MissionRecord record) {
+/// 기록 하나를 크게 본다: 사진(전후), 미션 이름, 시각, 결과, 메모.
+Future<void> showRecordDetail(BuildContext context, MissionRecord record) {
   final t = record.completedAt.toLocal();
+  final facts = recordFacts(record);
+  final isLetter = record.data['letterId'] != null;
   return showDialog<void>(
     context: context,
     builder: (ctx) => Dialog(
       insetPadding: const EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InteractiveViewer(
-            maxScale: 4,
-            child: Image.memory(base64Decode(record.photo!),
-                key: const Key('recordPhotoLarge'),
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('사진을 불러오지 못했어요', textAlign: TextAlign.center),
-                    )),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(recordTitle(record), style: gameText(size: 16)),
-                      const SizedBox(height: 2),
-                      Text('${t.year}.${t.month}.${t.day} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
-                          style: TextStyle(fontSize: 12, color: JdColors.faint)),
-                      if (record.memo.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(record.memo, style: TextStyle(fontSize: 14, color: JdColors.ink)),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (record.hasBefore && record.hasPhoto)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: BeforeAfterPair(before: record.beforePhoto!, after: record.photo!),
+              )
+            else if (record.hasPhoto)
+              InteractiveViewer(
+                maxScale: 4,
+                child: Image.memory(base64Decode(record.photo!),
+                    key: const Key('recordPhotoLarge'),
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('사진을 불러오지 못했어요', textAlign: TextAlign.center),
+                        )),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CategoryBadge(category: recordCategory(record), small: true),
+                        const SizedBox(height: 4),
+                        Text(recordTitle(record), style: gameText(size: 16)),
+                        const SizedBox(height: 2),
+                        Text('${t.year}.${t.month}.${t.day} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
+                            style: TextStyle(fontSize: 12, color: JdColors.faint)),
+                        if (facts.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(facts.join(' · '), style: TextStyle(fontSize: 13, color: JdColors.woodText)),
+                        ],
+                        if (isLetter) ...[
+                          const SizedBox(height: 8),
+                          Text('편지 내용은 봉인돼 있어요. 도착하면 편지함에서 열어 볼 수 있어요.',
+                              style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+                        ] else if (record.memo.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(record.memo, style: TextStyle(fontSize: 14, color: JdColors.ink)),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: '닫기',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                ),
-              ],
+                  IconButton(
+                    tooltip: '닫기',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

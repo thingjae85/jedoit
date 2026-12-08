@@ -37,9 +37,12 @@ void main() {
   });
 
   // 1
-  test('기본 미션: 예전 4개 id는 그대로이고 정리 미션만 챌린지 전환 대상이다', () {
-    expect(kMissions.take(4).map((m) => m.id), ['cleanup', 'water', 'reading', 'walking']);
-    expect(kMissions.first.timerMinutes, 5);
+  test('기본 미션: 예전 id는 그대로 찾을 수 있고 정리 미션만 챌린지 전환 대상이다', () {
+    for (final id in ['cleanup', 'water', 'reading', 'walking', 'stretch', 'sunlight', 'wash', 'fruit', 'bed', 'air',
+        'trash', 'dishes', 'discovery']) {
+      expect(missionById(id), isNotNull, reason: '예전 기록의 미션 $id');
+    }
+    expect(missionById('cleanup')!.minutes, 5);
     expect(kMissions.where((m) => m.challengeReady).map((m) => m.id), ['cleanup']);
     expect(kMissions.map((m) => m.id).toSet().length, kMissions.length);
     expect(missionById('water')?.title, '물 한 잔 마시기');
@@ -48,12 +51,13 @@ void main() {
     expect(missionById('없는-미션'), isNull);
   });
 
-  test('홈 기본 미션은 날마다 몸·마음 하나, 공간 하나, 오늘의 발견', () {
+  test('고정 기본 미션은 날마다 일상 하나, 성장 하나, 오늘의 발견', () {
     final seen = <String>{};
     for (var d = 0; d < 14; d++) {
       final day = DateTime(2026, 11, 1 + d);
       final daily = dailyMissions(day);
-      expect(daily.map((m) => m.kind), [MissionKind.care, MissionKind.space, MissionKind.discovery]);
+      expect(daily.map((m) => m.category),
+          [MissionCategory.daily, MissionCategory.growth, MissionCategory.discovery]);
       expect(dailyMissions(day).map((m) => m.id), daily.map((m) => m.id), reason: '같은 날은 같은 미션');
       seen.addAll(daily.map((m) => m.id));
     }
@@ -160,7 +164,7 @@ void main() {
   });
 
   // 7
-  testWidgets('정리 미션: 타이머는 원할 때만, 메모 남기고 했어요로 저장', (tester) async {
+  testWidgets('정리 미션: 전후 사진은 원할 때만, 메모 남기고 했어요로 저장하면 결과 화면이 나온다', (tester) async {
     _useTallScreen(tester);
     final repo = LocalRecordRepository();
     await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
@@ -169,21 +173,22 @@ void main() {
     await tester.tap(find.text('책상 한 구역 정리'));
     await tester.pumpAndSettle();
 
-    // 타이머를 켜지 않아도 바로 완료할 수 있다.
+    // 사진 없이도 바로 완료할 수 있다.
     final doneFinder = find.widgetWithText(FilledButton, '했어요');
     expect(tester.widget<FilledButton>(doneFinder).onPressed, isNotNull);
-
-    await tester.tap(find.text('타이머 켜기 (5분)'));
-    await tester.pump();
-    expect(find.text('05:00'), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('04:59'), findsOneWidget);
+    expect(find.text('하기 전'), findsOneWidget);
+    expect(find.text('한 뒤'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '왼쪽 서랍 정리');
     await tester.pump();
 
+    await tester.ensureVisible(doneFinder);
     await tester.tap(doneFinder);
+    await tester.pumpAndSettle();
+    // 결과 화면: 오늘 첫 미션, 기본 목표 보상.
+    expect(find.text('오늘의 첫 미션 완료!'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('resultCoins'))).data, '+12');
+    await tester.tap(find.byKey(const Key('resultDone')));
     await tester.pumpAndSettle();
     // 첫 미션이면 꾸미기가 열렸다고 알려 준다.
     expect(find.text('꾸미기가 열렸어요!'), findsOneWidget);
@@ -195,12 +200,18 @@ void main() {
     expect(saved.first.missionId, 'cleanup');
     expect(saved.first.memo, '왼쪽 서랍 정리');
     expect(saved.first.photo, isNull);
+    expect(saved.first.category, 'daily');
+    expect(saved.first.proof, 'beforeAfter');
+    expect(saved.first.level, 1);
+    expect(saved.first.reward, 12);
     expect(find.textContaining('기록을 이 기기에 저장했어요'), findsOneWidget);
-    expect(find.textContaining('+10 코인'), findsOneWidget);
+    expect(find.textContaining('+12 코인'), findsOneWidget);
     expect(find.text('오늘 1번 완료'), findsOneWidget);
     // 첫 미션이면 침실 상자를 치우고 꾸미기가 열린다.
     expect(find.textContaining('상자를 치웠어요'), findsOneWidget);
-
+    // 한 미션은 교체 버튼이 사라지고 완료로 보인다.
+    expect(find.byKey(const ValueKey('swap-cleanup')), findsNothing);
+    expect(find.textContaining('오늘 완료했어요'), findsOneWidget);
   });
 
   // 8
@@ -295,10 +306,11 @@ void main() {
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('condition-lively')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     await tester.tap(find.text('책상 한 구역 정리'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('타이머 켜기 (5분)'));
-    await tester.pump();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

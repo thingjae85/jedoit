@@ -99,14 +99,17 @@ SpaceEvent? spaceEventAt(int count) {
 /// 저녁 7시부터 아침 6시 전까지는 방이 밤 분위기가 된다.
 bool isNightTime(DateTime t) => t.hour >= 19 || t.hour < 6;
 
-/// 미션 하나에 받는 코인. 코인은 미션을 하면 항상 받는다.
+/// 미션 하나의 기본 코인. 난이도·특별 미션이면 조금 더 받는다 ([Mission.rewardAt]).
 const coinsPerMission = 10;
 
 /// 누적 미션 수로 정해지는 지금 공간 상태.
 class SpaceState {
-  const SpaceState({required this.stages, required this.latestRoom, required this.missionCount});
+  const SpaceState({required this.stages, required this.latestRoom, required this.missionCount, int? earned})
+      : _earned = earned;
 
-  factory SpaceState.of(int count) {
+  /// [count]는 방이 자라는 데 세는 기록 수, [coins]는 지금까지 받은 코인 합계.
+  /// [coins]가 없으면 기록마다 [coinsPerMission]씩 받은 것으로 본다.
+  factory SpaceState.of(int count, {int? coins}) {
     final stages = <String, int>{kSpaceRooms.first.id: 0};
     var latest = kSpaceRooms.first.id;
     for (var i = 0; i < kSpaceTimeline.length; i++) {
@@ -115,7 +118,7 @@ class SpaceState {
       stages[e.roomId] = e.stage;
       latest = e.roomId;
     }
-    return SpaceState(stages: stages, latestRoom: latest, missionCount: count);
+    return SpaceState(stages: stages, latestRoom: latest, missionCount: count, earned: coins);
   }
 
   /// 열린 방의 단계. 없는 방은 아직 잠긴 방.
@@ -126,7 +129,10 @@ class SpaceState {
 
   final int missionCount;
 
-  int get coins => missionCount * coinsPerMission;
+  final int? _earned;
+
+  /// 지금까지 받은 코인 (쓴 코인은 [DecorData.available]에서 뺀다).
+  int get coins => _earned ?? missionCount * coinsPerMission;
 
   bool isOpen(String roomId) => stages.containsKey(roomId);
 
