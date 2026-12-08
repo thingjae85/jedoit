@@ -16,10 +16,11 @@ import 'room_screen.dart' show inviteLink;
 
 /// 함께 도전하기: 챌린지 만들기 또는 초대 코드로 참가하기. 성공하면 방 ID를 반환하며 닫힌다.
 ///
-/// 만들기는 두 단계다.
-/// 1. 함께할 활동 고르기: 활동과 챌린지 이름만 정한다.
-/// 2. 규칙 정하기: 기간·기록 방식·이름(닉네임)을 정하고, 세부 설정은 접어 둔다. 맨 아래 요약이 실제로 만들 값이다.
-/// 만들면 초대 코드를 보여 주는 완료 화면이 나오고, 거기서 방으로 들어간다.
+/// 만들기는 세 단계다 (활동 → 규칙 → 확인).
+/// 1. 활동: 함께할 활동과 챌린지 이름.
+/// 2. 규칙: 기간과 기록 방식. 세부 인증 설정은 접어 둔다.
+/// 3. 확인: 실제로 만들 값을 요약 카드로 보여 주고, 방에서 쓸 닉네임을 확인한다. 여기서 만들기를 눌러야 방이 생긴다.
+/// 만들면 초대 코드를 보여 주는 완료 화면이 나오고(단계에는 넣지 않는다), 거기서 방으로 들어간다.
 /// 단계를 오가거나 세부 설정을 접었다 펴도 고른 값은 그대로다.
 class RoomEntryScreen extends StatefulWidget {
   const RoomEntryScreen({
@@ -97,7 +98,7 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
   bool _busy = false;
   String? _error;
 
-  /// 만들기 단계: 0 활동, 1 규칙.
+  /// 만들기 단계: 0 활동, 1 규칙, 2 확인.
   int _step = 0;
   ChallengeKind _kind = ChallengeKind.tidy;
   CheckinMode _mode = ChallengeKind.tidy.suggestedMode;
@@ -128,8 +129,8 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
       _title.text = prev.title;
       _days = prev.days.clamp(minChallengeDays, maxChallengeDays);
       _customDays = !_dayPresets.contains(_days);
-      // 활동은 지난 회차 그대로라 규칙부터 보여 준다.
-      _step = 1;
+      // 활동·규칙은 지난 회차 그대로라 확인부터 보여 준다. 고치고 싶으면 뒤로 간다.
+      _step = 2;
     }
     if (widget.nickname != null && widget.nickname!.trim().isNotEmpty) {
       _nickname.text = widget.nickname!.trim();
@@ -193,7 +194,7 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
           ? '어떤 챌린지인지 이름을 적어 주세요'
           : '챌린지 이름을 2~20자로 적어 주세요';
     }
-    if (_step == 1 && !_nickValid) return '방에서 쓸 닉네임을 2~10자로 적어 주세요';
+    if (_step == 2 && !_nickValid) return '방에서 쓸 닉네임을 2~10자로 적어 주세요';
     return null;
   }
 
@@ -285,11 +286,11 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
     });
   }
 
-  /// 뒤로: 규칙 단계면 활동 단계로, 아니면 화면을 닫는다.
+  /// 뒤로: 앞 단계로 (고른 값은 그대로), 첫 단계면 화면을 닫는다.
   void _back() {
-    if (!_joining && _step == 1) {
+    if (!_joining && _step > 0) {
       setState(() {
-        _step = 0;
+        _step -= 1;
         _error = null;
       });
       return;
@@ -319,7 +320,7 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
             const SizedBox(width: 8),
           ],
           bottom: creating
-              ? PreferredSize(preferredSize: const Size.fromHeight(28), child: _StepBar(step: _step))
+              ? PreferredSize(preferredSize: const Size.fromHeight(34), child: _StepBar(step: _step))
               : null,
         ),
         body: SeaBackdrop(
@@ -329,7 +330,9 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
                 child: ListView(
                   key: ValueKey(_joining ? 'join' : 'step-$_step'),
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                  children: _joining ? _joinChildren() : (_step == 0 ? _activityChildren() : _ruleChildren()),
+                  children: _joining
+                      ? _joinChildren()
+                      : switch (_step) { 0 => _activityChildren(), 1 => _ruleChildren(), _ => _confirmChildren() },
                 ),
               ),
               // 키보드가 올라와도 버튼이 가려지지 않게 본문 안에 둔다.
@@ -345,9 +348,9 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
     final reason = _blockReason;
     final String label;
     final VoidCallback? onPressed;
-    if (!_joining && _step == 0) {
+    if (!_joining && _step < 2) {
       label = '다음';
-      onPressed = reason == null ? () => setState(() => _step = 1) : null;
+      onPressed = reason == null ? () => setState(() => _step += 1) : null;
     } else {
       label = _restart ? '다시 하기' : (_joining ? '참가하기' : '챌린지 만들기');
       onPressed = reason == null && !_busy ? _submit : null;
@@ -532,10 +535,6 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
           ),
         ],
       ),
-      Padding(
-        padding: const EdgeInsets.only(left: 22, top: 2),
-        child: Text('친구가 모이면 시작할 날을 오늘·내일 중에 정해요', style: TextStyle(fontSize: 12, color: JdColors.faint)),
-      ),
       const SizedBox(height: 28),
 
       // 기록 방식
@@ -553,16 +552,10 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         ),
       const SizedBox(height: 20),
 
-      // 닉네임
-      const _Label('방에서 쓸 이름'),
-      const SizedBox(height: 8),
-      _nicknameEditor(),
-      const SizedBox(height: 16),
-
-      // 세부 설정 (접힘)
-      _DetailsToggle(open: _detailsOpen, onTap: () => setState(() => _detailsOpen = !_detailsOpen)),
-      if (_detailsOpen) ...[
-        if (photoMode && !_restart)
+      // 세부 인증 설정 (접힘). 사진을 받는 방식에만 있다.
+      if (photoMode && !_restart) ...[
+        _DetailsToggle(open: _detailsOpen, onTap: () => setState(() => _detailsOpen = !_detailsOpen)),
+        if (_detailsOpen)
           SwitchListTile(
             key: const Key('captureOnly'),
             value: _captureOnly,
@@ -572,29 +565,35 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
             contentPadding: EdgeInsets.zero,
             activeThumbColor: JdColors.together,
           ),
-        const _FixedRule(icon: Icons.group_outlined, title: '함께하는 인원', value: '2~4명'),
-        const _FixedRule(icon: Icons.repeat_rounded, title: '기록 횟수', value: '하루 한 번'),
-        _FixedRule(icon: Icons.flag_outlined, title: '1인당 목표', value: '$_goalPerPerson회 (기간의 2/3)'),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text('인원·횟수·목표는 모든 챌린지에 같은 규칙을 써요',
-              style: TextStyle(fontSize: 12, color: JdColors.faint)),
-        ),
       ],
-      const SizedBox(height: 24),
+    ];
+  }
 
-      // 최종 요약: 실제로 만들 값
+  // ───────── 3단계: 확인 ─────────
+
+  List<Widget> _confirmChildren() {
+    final start = dayOfToday();
+    final end = start.add(Duration(days: _days - 1));
+    final photoMode = _mode != CheckinMode.light;
+    return [
+      const _Heading(title: '이대로 함께 시작할까요?'),
+      const SizedBox(height: 20),
       _Summary(
+        icon: challengeIcon(_kind),
+        title: _title.text.trim(),
         lines: [
-          ('챌린지', '$_days일 ${_title.text.trim()}'),
-          ('기간', '$_days일 · 하루 한 번'),
-          ('기록', photoMode && _captureOnly && !_restart ? '${_mode.label} · 바로 찍기' : _mode.label),
-          ('인원', '2~4명'),
-          ('목표', '1인당 $_goalPerPerson회'),
-          ('내 이름', _nickValid ? _nickname.text.trim() : '아직 안 정했어요'),
+          ('기간', _days == 1 ? '1일 · ${_md(start)}' : '$_days일 · ${_md(start)} ~ ${_md(end)}'),
+          ('인증 방식', photoMode && _captureOnly && !_restart ? '${_mode.label} · 바로 찍기' : _mode.label),
+          ('참여 인원', '2~4명'),
+          ('인증 횟수', '하루 한 번'),
+          ('개인 목표', '1인당 $_goalPerPerson회'),
         ],
-        note: _restart ? '지난번 친구들이 함께 들어와 있어요' : null,
+        note: _restart ? '지난번 친구들이 함께 들어와 있어요' : '날짜는 오늘 시작할 때 기준이에요. 시작일은 친구가 모이면 정해요',
       ),
+      const SizedBox(height: 28),
+      const _Label('방에서 쓸 이름'),
+      const SizedBox(height: 8),
+      _nicknameEditor(),
     ];
   }
 
@@ -689,31 +688,43 @@ DateTime dayOfToday() {
   return DateTime(n.year, n.month, n.day);
 }
 
-/// 단계 표시: "1/2 함께할 활동"과 두 칸 막대.
+/// 단계 표시: 활동 → 규칙 → 확인. 지난 단계와 지금 단계의 막대를 채운다.
 class _StepBar extends StatelessWidget {
   const _StepBar({required this.step});
   final int step;
 
+  static const _names = ['활동', '규칙', '확인'];
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
       child: Row(
         children: [
-          Text('${step + 1}/2', key: const Key('stepText'),
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: JdColors.togetherText)),
-          const SizedBox(width: 6),
-          Text(step == 0 ? '함께할 활동' : '규칙 정하기', style: TextStyle(fontSize: 12, color: JdColors.subtle)),
-          const SizedBox(width: 12),
-          for (var i = 0; i < 2; i++) ...[
-            if (i > 0) const SizedBox(width: 4),
+          for (var i = 0; i < _names.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
             Expanded(
-              child: Container(
-                height: 4,
-                decoration: BoxDecoration(
-                  color: i <= step ? JdColors.together : JdColors.paperDeep,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i <= step ? JdColors.together : JdColors.paperDeep,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '${i + 1} ${_names[i]}',
+                    key: i == step ? const Key('stepText') : null,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: i == step ? FontWeight.w700 : FontWeight.w500,
+                      color: i == step ? JdColors.togetherText : (i < step ? JdColors.subtle : JdColors.faint),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -885,53 +896,53 @@ class _DetailsToggle extends StatelessWidget {
   }
 }
 
-/// 세부 설정 안의 정해진 규칙 한 줄.
-class _FixedRule extends StatelessWidget {
-  const _FixedRule({required this.icon, required this.title, required this.value});
-  final IconData icon;
-  final String title;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: JdColors.faint),
-          const SizedBox(width: 10),
-          Expanded(child: Text(title, style: TextStyle(fontSize: 14, color: JdColors.ink))),
-          Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: JdColors.subtle)),
-        ],
-      ),
-    );
-  }
-}
-
-/// 최종 요약: 고른 값이 바로 바뀌어 보이고, 이 값 그대로 만든다.
+/// 요약 카드: 고른 값이 바로 바뀌어 보이고, 이 값 그대로 만든다. [title]이 있으면 맨 위에 크게.
 class _Summary extends StatelessWidget {
-  const _Summary({required this.lines, this.note});
+  const _Summary({required this.lines, this.title, this.icon, this.note});
   final List<(String, String)> lines;
+  final String? title;
+  final IconData? icon;
   final String? note;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       key: const Key('summary'),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(color: JdColors.togetherTint, borderRadius: BorderRadius.circular(16)),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(color: JdColors.togetherTint, borderRadius: BorderRadius.circular(20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('이렇게 만들어요', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.togetherText)),
-          const SizedBox(height: 8),
+          if (title != null) ...[
+            Row(
+              children: [
+                if (icon != null) ...[
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: JdColors.cream, borderRadius: BorderRadius.circular(12)),
+                    child: Icon(icon, size: 22, color: JdColors.together),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Text(title!,
+                      key: const Key('summaryTitle'),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: JdColors.ink)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Divider(height: 1, color: JdColors.togetherChip),
+            const SizedBox(height: 10),
+          ],
           for (final (k, v) in lines)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 64, child: Text(k, style: TextStyle(fontSize: 13, color: JdColors.subtle))),
+                  SizedBox(width: 76, child: Text(k, style: TextStyle(fontSize: 14, color: JdColors.subtle))),
                   Expanded(
                     child: Text(v, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: JdColors.ink)),
                   ),
@@ -939,7 +950,7 @@ class _Summary extends StatelessWidget {
               ),
             ),
           if (note != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(note!, style: TextStyle(fontSize: 12, color: JdColors.subtle)),
           ],
         ],

@@ -248,6 +248,12 @@ class _FakeRooms implements RoomService {
 
 Widget _wrap(Widget child) => MaterialApp(home: child);
 
+/// 챌린지 만들기에서 다음 단계로.
+Future<void> _next(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, '다음'));
+  await tester.pumpAndSettle();
+}
+
 /// 'mvhd' 상자만 있는 가짜 MP4. [version] 1이면 64비트 길이를 쓴다.
 Uint8List _fakeMp4(double seconds, {int version = 0}) {
   const timescale = 600;
@@ -336,7 +342,7 @@ void main() {
     expect(() => prepareCheckinPhoto(Uint8List.fromList([1, 2, 3])), throwsA(isA<PhotoException>()));
   });
 
-  testWidgets('챌린지 만들기: 활동 → 규칙 두 단계로 만들고, 완료 화면에서 실제 초대 코드를 보여 준다', (tester) async {
+  testWidgets('챌린지 만들기: 활동 → 규칙 → 확인 세 단계로 만들고, 완료 화면에서 실제 초대 코드를 보여 준다', (tester) async {
     _tall(tester);
     SharedPreferences.setMockInitialValues({});
     final rooms = _FakeRooms();
@@ -353,15 +359,23 @@ void main() {
 
     // 1단계: 활동만 고른다. 기간·기록 방식은 아직 보이지 않는다.
     expect(find.text('우리 함께 무엇을 해볼까요?'), findsOneWidget);
-    expect(find.text('1/2'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('stepText'))).data, '1 활동');
     expect(find.text('얼마나 함께할까요?'), findsNothing);
     expect(find.widgetWithText(TextField, '책상 한 구역 정리'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '다음'));
     await tester.pumpAndSettle();
 
-    // 2단계: 규칙. 닉네임이 없으면 입력 칸이 열려 있고, 이유를 알려 준다.
+    // 2단계: 규칙. 닉네임은 아직 묻지 않는다.
     expect(find.text('우리만의 규칙을 정해볼까요?'), findsOneWidget);
-    expect(find.text('2/2'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('stepText'))).data, '2 규칙');
+    expect(find.widgetWithText(TextField, '이 방에서 쓸 닉네임'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '다음'));
+    await tester.pumpAndSettle();
+    expect(rooms.created, isEmpty);
+
+    // 3단계: 확인. 닉네임이 없으면 입력 칸이 열려 있고, 이유를 알려 준다.
+    expect(find.text('이대로 함께 시작할까요?'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('stepText'))).data, '3 확인');
     expect(find.text('방에서 쓸 닉네임을 2~10자로 적어 주세요'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, '이 방에서 쓸 닉네임'), '명');
     await tester.pump();
@@ -371,8 +385,10 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, '이 방에서 쓸 닉네임'), '명재');
     await tester.pump();
     final summary = find.byKey(const Key('summary'));
-    expect(find.descendant(of: summary, matching: find.text('3일 책상 한 구역 정리')), findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text('책상 한 구역 정리')), findsOneWidget);
     expect(find.descendant(of: summary, matching: find.text('전후 비교')), findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text('2~4명')), findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text('하루 한 번')), findsOneWidget);
     expect(find.descendant(of: summary, matching: find.text('1인당 2회')), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(FilledButton, '챌린지 만들기'));
     await tester.tap(find.widgetWithText(FilledButton, '챌린지 만들기'));
@@ -398,8 +414,8 @@ void main() {
     final rooms = _FakeRooms();
     await tester.pumpWidget(_wrap(RoomEntryScreen(rooms: rooms)));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '다음'));
-    await tester.pumpAndSettle();
+    await _next(tester);
+    await _next(tester);
     expect(find.byKey(const Key('nickRow')), findsOneWidget);
     expect(find.widgetWithText(TextField, '이 방에서 쓸 닉네임'), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('editNick')));
@@ -626,8 +642,9 @@ void main() {
     expect(find.text('우리 함께 무엇을 해볼까요?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('kind-tidy')));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '다음'));
-    await tester.pumpAndSettle();
+    await _next(tester);
+    expect(tester.getSemantics(find.byKey(const Key('mode-light'))).flagsCollection.isSelected, Tristate.isTrue);
+    await _next(tester);
     await tester.ensureVisible(find.widgetWithText(FilledButton, '챌린지 만들기'));
     await tester.tap(find.widgetWithText(FilledButton, '챌린지 만들기'));
     await tester.pumpAndSettle();
@@ -732,10 +749,10 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('details')));
     await tester.tap(find.byKey(const Key('details')));
     await tester.pump();
-    expect(find.text('2~4명'), findsWidgets);
     await tester.ensureVisible(find.byKey(const Key('captureOnly')));
     await tester.tap(find.byKey(const Key('captureOnly')));
     await tester.pump();
+    await _next(tester);
     expect(find.text('전후 비교 · 바로 찍기'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(FilledButton, '챌린지 만들기'));
     await tester.tap(find.widgetWithText(FilledButton, '챌린지 만들기'));
@@ -1181,7 +1198,7 @@ void main() {
     expect(find.byTooltip('하루 줄이기'), findsNothing);
     await tester.tap(find.byKey(const Key('days-7')));
     await tester.pump();
-    expect(find.text('7일 책 10쪽 읽기'), findsOneWidget);
+    expect(find.byKey(const Key('dateRange')), findsOneWidget);
     await tester.tap(find.byKey(const Key('days-custom')));
     await tester.pump();
     await tester.tap(find.byTooltip('하루 줄이기'));
@@ -1189,8 +1206,6 @@ void main() {
     await tester.tap(find.byTooltip('하루 줄이기'));
     await tester.pump();
     expect(tester.widget<Text>(find.byKey(const Key('daysText'))).data, '5일');
-    expect(find.text('1인당 4회'), findsOneWidget);
-    expect(find.byKey(const Key('dateRange')), findsOneWidget);
     await tester.tap(find.byKey(const Key('days-30')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('days-custom')));
@@ -1220,7 +1235,9 @@ void main() {
     }
     await tester.tap(find.byKey(const Key('mode-light')));
     await tester.pump();
-    await tester.ensureVisible(find.widgetWithText(FilledButton, '챌린지 만들기'));
+    await _next(tester);
+    expect(find.text('물 2L 마시기'), findsOneWidget);
+    expect(find.text('1인당 4회'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '챌린지 만들기'));
     await tester.pumpAndSettle();
     expect(rooms.created, ['명재:light:custom:물 2L 마시기:5']);
@@ -1375,11 +1392,15 @@ void main() {
     expect(find.byType(RoomEntryScreen), findsOneWidget);
     // 지난 설정과 닉네임이 채워져 있고, 코드로 참가 칸은 없다.
     expect(find.text('코드로 참가'), findsNothing);
-    expect(find.text('우리만의 규칙을 정해볼까요?'), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('daysText'))).data, '5일');
+    // 지난 설정 그대로 확인 화면부터. 고치려면 뒤로 간다.
+    expect(find.text('이대로 함께 시작할까요?'), findsOneWidget);
     expect(find.byKey(const Key('nickRow')), findsOneWidget);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('daysText'))).data, '5일');
     await tester.tap(find.byTooltip('하루 늘리기'));
     await tester.pump();
+    await _next(tester);
     await tester.tap(find.widgetWithText(FilledButton, '다시 하기'));
     await tester.pumpAndSettle();
     expect(rooms.restarted, ['room-1:명재:light:reading:책 10쪽 읽기:6']);
