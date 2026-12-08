@@ -351,7 +351,7 @@ void main() {
     });
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
-    expect(find.byType(SeaTabIcon), findsNothing);
+    expect(JdColors.paper, JdPalette.woodSkin.paper);
 
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
@@ -360,14 +360,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(JdColors.skin, JdSkin.ocean);
-    expect(find.byType(SeaTabIcon), findsNWidgets(4));
+    expect(JdColors.paper, JdPalette.oceanSkin.paper);
     expect(await const SkinStore().load(), JdSkin.ocean);
 
     // 다시 기본으로 돌아갈 수 있다.
     await tester.tap(find.byKey(const Key('skin-wood')));
     await tester.pumpAndSettle();
     expect(JdColors.skin, JdSkin.wood);
-    expect(find.byType(SeaTabIcon), findsNothing);
+    expect(JdColors.paper, JdPalette.woodSkin.paper);
     expect(await const SkinStore().load(), JdSkin.wood);
   });
 }

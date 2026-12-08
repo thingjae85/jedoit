@@ -10,7 +10,6 @@ import '../theme.dart';
 import '../utils/before_after.dart';
 import '../utils/photo.dart';
 import '../utils/video.dart';
-import '../widgets/pixel_ui.dart';
 import 'align_screen.dart';
 import 'video_trim_screen.dart';
 
@@ -736,7 +735,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       padding: const EdgeInsets.all(14),
       decoration: ShapeDecoration(
         color: ok ? JdColors.togetherTint : JdColors.panel,
-        shape: PixelBorder(step: 3, steps: 2, side: BorderSide(color: ok ? JdColors.together : JdColors.seamDark, width: 1.5)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: ok ? JdColors.together : JdColors.seamDark, width: 1.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

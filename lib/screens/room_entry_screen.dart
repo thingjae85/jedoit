@@ -425,17 +425,13 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = PixelBorder(
-      step: 3,
-      steps: 2,
-      lip: selected ? 0 : 3,
-      side: BorderSide(color: selected ? JdColors.woodText : JdColors.edge, width: 1.5),
-    );
+    final shape = JdShapes.round(
+        14, BorderSide(color: selected ? JdColors.woodText : JdColors.edge, width: selected ? 1.5 : 1));
     return Semantics(
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? JdColors.woodLight : JdColors.cream,
+        color: selected ? JdColors.woodLight.withValues(alpha: 0.45) : JdColors.cream,
         shape: shape,
         child: InkWell(
           customBorder: shape,
@@ -476,7 +472,7 @@ class _PreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GamePanel(
+    return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

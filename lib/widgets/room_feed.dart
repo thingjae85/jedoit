@@ -3,7 +3,6 @@ import 'package:video_player/video_player.dart';
 
 import '../models/room.dart';
 import '../theme.dart';
-import 'pixel_ui.dart';
 import 'jd_widgets.dart';
 
 /// 방 피드의 인증 카드. 결과 사진·동영상, 전후 넘겨 보기, 가벼운 한 줄을 한 모양으로 보여 준다.
@@ -130,10 +129,10 @@ class _ReactionButtonState extends State<ReactionButton> with SingleTickerProvid
       padding: const EdgeInsets.only(right: 6),
       child: Material(
         color: on ? JdColors.togetherChip : JdColors.panel,
-        shape: PixelBorder(
-            step: 2, steps: 1, side: BorderSide(color: on ? JdColors.together : JdColors.seamDark, width: 1.5)),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10), side: BorderSide(color: on ? JdColors.together : JdColors.seamDark, width: 1.5)),
         child: InkWell(
-          customBorder: const PixelBorder(step: 2, steps: 1),
+          customBorder: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
           onTap: widget.onTap == null
               ? null
               : () {
@@ -201,7 +200,7 @@ class TodayCollage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           ClipPath(
-            clipper: const ShapeBorderClipper(shape: PixelBorder(step: 3, steps: 2)),
+            clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14)))),
             child: GridView.count(
               crossAxisCount: cols,
               shrinkWrap: true,
@@ -286,7 +285,7 @@ class TogetherInviteCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: ShapeDecoration(
         color: JdColors.togetherTint,
-        shape: PixelBorder(step: 3, steps: 2, side: BorderSide(color: JdColors.together, width: 1.5)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: JdColors.together, width: 1.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -49,7 +49,7 @@ class CategoryChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 8, height: 8, color: dot),
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
           const SizedBox(width: 6),
           Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: foreground)),
         ],
@@ -75,9 +75,8 @@ class CheckSquare extends StatelessWidget {
         height: size,
         decoration: ShapeDecoration(
           color: checked ? const Color(0xFFDCEDF9) : JdColors.cream,
-          shape: PixelBorder(
-              step: size / 8,
-              steps: 1,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(size * 0.3),
               side: BorderSide(color: checked ? JdColors.together : JdColors.edgeStrong, width: 1.5)),
         ),
         alignment: Alignment.center,
@@ -89,10 +88,9 @@ class CheckSquare extends StatelessWidget {
       height: size,
       decoration: ShapeDecoration(
         color: checked ? (color ?? JdColors.solo) : JdColors.cream,
-        shape: PixelBorder(
-            step: size / 8,
-            steps: 1,
-            side: BorderSide(color: JdColors.edgeStrong, width: 1.5)),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(size * 0.3),
+            side: checked ? BorderSide.none : BorderSide(color: JdColors.edgeStrong, width: 1.5)),
       ),
       child: checked ? Icon(Icons.check_rounded, size: size * 0.7, color: Colors.white) : null,
     );
@@ -143,10 +141,7 @@ class DayBlob extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: bg,
-        shape: PixelBorder(
-            step: size / 10,
-            steps: 1,
-            side: outlined ? BorderSide(color: JdColors.edgeStrong, width: 1.5) : BorderSide.none),
+        shape: CircleBorder(side: outlined ? BorderSide(color: JdColors.ink, width: 1.5) : BorderSide.none),
       ),
       child: full && !future
           ? Icon(Icons.check_rounded, size: size * 0.55, color: fg)
@@ -321,9 +316,8 @@ class ElementBar extends StatelessWidget {
               height: height,
               decoration: ShapeDecoration(
                 color: i < earned ? JdColors.togetherFill : JdColors.cream,
-                shape: PixelBorder(
-                  step: 2,
-                  steps: 1,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
                   side: i < earned
                       ? BorderSide.none
                       : BorderSide(

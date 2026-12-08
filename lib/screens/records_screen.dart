@@ -173,6 +173,8 @@ class _RecordsScreenState extends State<RecordsScreen> {
       backgroundColor: JdColors.ocean ? Colors.transparent : null,
       appBar: AppBar(
         backgroundColor: JdColors.ocean ? Colors.transparent : null,
+        toolbarHeight: 64,
+        titleTextStyle: jdTabTitle,
         title: const Text('내 기록'),
         actions: [
           if (!_showChallenges && records != null && records.isNotEmpty)
@@ -390,7 +392,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        PixelPanel(
+        AppCard(
           padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
           child: _MonthGrid(
             month: _month,
@@ -465,7 +467,7 @@ class _ChallengeTile extends StatelessWidget {
                     Text(period, style: TextStyle(fontSize: 12, color: JdColors.faint)),
                     if (goal != null && goal > 0) ...[
                       const SizedBox(height: 8),
-                      PixelBar(value: c.earned / goal, color: JdColors.together),
+                      SoftBar(value: c.earned / goal, color: JdColors.together),
                     ],
                   ],
                 ),
@@ -626,7 +628,7 @@ class _RecordTile extends StatelessWidget {
     final category = recordCategory(record);
     return InkWell(
       onTap: () => showRecordDetail(context, record),
-      customBorder: const PixelBorder(step: 2, steps: 1),
+      customBorder: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
@@ -638,7 +640,7 @@ class _RecordTile extends StatelessWidget {
                   label: '사진 크게 보기',
                   child: ClipPath(
                     key: ValueKey('recordPhoto-${record.id}'),
-                    clipper: const ShapeBorderClipper(shape: PixelBorder(step: 2, steps: 1)),
+                    clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
                     child: Image.memory(base64Decode(record.photo!),
                         width: 48, height: 48, fit: BoxFit.cover, gaplessPlayback: true,
                         errorBuilder: (_, __, ___) => const CheckSquare(checked: true)),
@@ -650,7 +652,7 @@ class _RecordTile extends StatelessWidget {
                   height: 48,
                   decoration: ShapeDecoration(
                     color: category.color.withValues(alpha: 0.16),
-                    shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: category.color, width: 1)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: category.color, width: 1)),
                   ),
                   child: Center(
                     child: emotionEmoji(record.emotion) != null
