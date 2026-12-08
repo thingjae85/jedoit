@@ -516,7 +516,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!wasSignedIn && invite == null && _joined.isNotEmpty) return;
     final roomId = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => RoomEntryScreen(rooms: widget.rooms!, inviteCode: invite),
+        builder: (_) => RoomEntryScreen(rooms: widget.rooms!, inviteCode: invite, buddyId: _prefs.buddy),
       ),
     );
     if (roomId == null || !mounted) return;
