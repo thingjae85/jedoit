@@ -2277,7 +2277,19 @@ class _SkinPicker extends StatelessWidget {
           children: [
             for (final skin in JdSkin.values) ...[
               if (skin != JdSkin.values.first) const SizedBox(width: 12),
-              Expanded(child: _SkinOption(skin: skin, selected: skin == current, onTap: () => onPick(skin))),
+              Expanded(
+                child: JdSkin.choosable.contains(skin)
+                    ? _SkinOption(skin: skin, selected: skin == current, onTap: () => onPick(skin))
+                    // 아직 만드는 중인 스킨: 자물쇠를 달고, 누르면 개발 중이라고 알려 준다.
+                    : _SkinOption(
+                        skin: skin,
+                        selected: false,
+                        locked: true,
+                        onTap: () => ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(SnackBar(content: Text('${skin.label} 테마는 개발 중이에요'))),
+                      ),
+              ),
             ],
           ],
         ),
@@ -2287,10 +2299,11 @@ class _SkinPicker extends StatelessWidget {
 }
 
 class _SkinOption extends StatelessWidget {
-  const _SkinOption({required this.skin, required this.selected, required this.onTap});
+  const _SkinOption({required this.skin, required this.selected, required this.onTap, this.locked = false});
 
   final JdSkin skin;
   final bool selected;
+  final bool locked;
   final VoidCallback onTap;
 
   @override
@@ -2301,7 +2314,7 @@ class _SkinOption extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      label: '${skin.label} 테마',
+      label: locked ? '${skin.label} 테마, 개발 중' : '${skin.label} 테마',
       excludeSemantics: true,
       child: Material(
         key: Key('skin-${skin.name}'),
@@ -2315,8 +2328,10 @@ class _SkinOption extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 그 스킨의 바탕·판·버튼을 작게 보여 준다.
-                Container(
+                // 그 스킨의 바탕·판·버튼을 작게 보여 준다. 잠긴 스킨은 흐리게.
+                Opacity(
+                  opacity: locked ? 0.45 : 1,
+                  child: Container(
                   height: 72,
                   width: double.infinity,
                   decoration: BoxDecoration(
@@ -2360,6 +2375,7 @@ class _SkinOption extends StatelessWidget {
                     ],
                   ),
                 ),
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -2368,6 +2384,7 @@ class _SkinOption extends StatelessWidget {
                           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: JdColors.ink)),
                     ),
                     if (selected) Icon(Icons.check_circle, size: 18, color: JdColors.woodText),
+                    if (locked) Icon(Icons.lock_rounded, key: const Key('skinLocked'), size: 16, color: JdColors.faint),
                   ],
                 ),
                 Text(skin.description, style: TextStyle(fontSize: 12, color: JdColors.subtle)),

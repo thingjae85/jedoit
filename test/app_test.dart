@@ -6,7 +6,6 @@ import 'package:jeoduit/models/mission_record.dart';
 import 'package:jeoduit/services/record_repository.dart';
 import 'package:jeoduit/services/skin_store.dart';
 import 'package:jeoduit/theme.dart';
-import 'package:jeoduit/widgets/skin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 MissionRecord _record(String id, String missionId, DateTime completedAt,
@@ -342,32 +341,21 @@ void main() {
     expect(find.text('아침에 실천'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '했어요')).onPressed, isNotNull);
   });
-  testWidgets('마이 탭에서 바다 상어 테마를 고르면 바로 바뀌고 기기에 저장된다', (tester) async {
+  testWidgets('바다 상어 테마는 잠겨 있어 누르면 개발 중이라고 알리고, 전에 골라 두었어도 기본 스킨으로 연다', (tester) async {
     _useTallScreen(tester);
-    SeaMotion.enabled = false;
-    addTearDown(() {
-      JdColors.use(JdSkin.wood);
-      SeaMotion.enabled = true;
-    });
+    SharedPreferences.setMockInitialValues({SkinStore.key: 'ocean'});
+    expect(await const SkinStore().load(), JdSkin.wood);
+
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
-    expect(JdColors.paper, JdPalette.woodSkin.paper);
-
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
     expect(find.text('테마'), findsOneWidget);
+    expect(find.byKey(const Key('skinLocked')), findsOneWidget);
     await tester.tap(find.byKey(const Key('skin-ocean')));
     await tester.pumpAndSettle();
-
-    expect(JdColors.skin, JdSkin.ocean);
-    expect(JdColors.paper, JdPalette.oceanSkin.paper);
-    expect(await const SkinStore().load(), JdSkin.ocean);
-
-    // 다시 기본으로 돌아갈 수 있다.
-    await tester.tap(find.byKey(const Key('skin-wood')));
-    await tester.pumpAndSettle();
+    expect(find.text('바다 상어 테마는 개발 중이에요'), findsOneWidget);
     expect(JdColors.skin, JdSkin.wood);
-    expect(JdColors.paper, JdPalette.woodSkin.paper);
     expect(await const SkinStore().load(), JdSkin.wood);
   });
 }

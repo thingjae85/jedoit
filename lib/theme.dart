@@ -14,8 +14,12 @@ enum JdSkin {
   final String label;
   final String description;
 
+  /// 지금 마이 탭에서 고를 수 있는 스킨. 바다 상어는 그림 정리가 끝날 때까지 잠가 둔다.
+  static const choosable = [JdSkin.wood];
+
+  /// 저장된 이름의 스킨. 고를 수 없는 스킨이면 기본 스킨으로 연다.
   static JdSkin fromName(String? name) =>
-      JdSkin.values.firstWhere((s) => s.name == name, orElse: () => JdSkin.wood);
+      choosable.firstWhere((s) => s.name == name, orElse: () => JdSkin.wood);
 }
 
 /// 스킨 하나의 색 묶음. 이름은 기본 스킨 기준으로 지었다 (바다 스킨의 wood는 물빛 강조색).
