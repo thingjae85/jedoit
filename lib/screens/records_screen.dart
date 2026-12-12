@@ -941,16 +941,12 @@ class _RecordTile extends StatelessWidget {
 }
 
 /// 기록 하나를 크게 본다: 사진(전후), 미션 이름, 시각, 결과, 메모.
-Future<void> showRecordDetail(BuildContext context, MissionRecord record) {
+/// [asSheet]이면 화면 아래에서 올라오는 판으로 연다 (홈에서 쓴다).
+Future<void> showRecordDetail(BuildContext context, MissionRecord record, {bool asSheet = false}) {
   final t = record.completedAt.toLocal();
   final facts = recordFacts(record);
   final isLetter = record.data['letterId'] != null;
-  return showDialog<void>(
-    context: context,
-    builder: (ctx) => Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
+  Widget body(BuildContext ctx) => SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1002,17 +998,36 @@ Future<void> showRecordDetail(BuildContext context, MissionRecord record) {
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: '닫기',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
+                  if (!asSheet)
+                    IconButton(
+                      tooltip: '닫기',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
                 ],
               ),
             ),
           ],
         ),
+      );
+  if (asSheet) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: body(ctx),
+        ),
       ),
+    );
+  }
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      child: body(ctx),
     ),
   );
 }

@@ -355,7 +355,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       (r) => r.missionId == mission.id && sameDay(r.completedAt, today),
       orElse: () => _records.first,
     );
-    await showRecordDetail(context, record);
+    await showRecordDetail(context, record, asSheet: true);
   }
 
   Future<void> _openLetters() async {
@@ -686,9 +686,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// 새 방 문이 열리는 순간. 미리 알려 주지 않았으니 깜짝 선물처럼 보여 준다.
   Future<void> _showNewRoom(SpaceEvent event) {
     final name = _prefs.decor.roomName(event.roomId);
-    return showDialog<void>(
+    return showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      isScrollControlled: true,
+      builder: (ctx) => _InfoSheet(
         title: const Text('문이 열렸어요!', textAlign: TextAlign.center),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -711,9 +712,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// 첫 미션으로 상자를 치우면 꾸미기가 열린다. 바로 꾸미러 갈 수 있게 묻는다.
   Future<void> _showDecorOpened(int count) async {
-    final go = await showDialog<bool>(
+    final go = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      isScrollControlled: true,
+      builder: (ctx) => _InfoSheet(
         title: const Text('꾸미기가 열렸어요!', textAlign: TextAlign.center),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -749,9 +751,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// 잠긴 꾸미기를 눌렀을 때: 언제 열리는지 알려 주고, 상점은 미리 구경할 수 있게.
   Future<void> _showDecorLocked(SpaceState state, String roomId, bool night) async {
-    final shop = await showDialog<bool>(
+    final shop = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      isScrollControlled: true,
+      builder: (ctx) => _InfoSheet(
         icon: Icon(Icons.lock_rounded, color: JdColors.wood, size: 32),
         title: const Text('아직 잠겨 있어요', textAlign: TextAlign.center),
         content: const Text(
@@ -1004,22 +1007,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onSwap: _swap,
             onRemove: _removeSlot,
             onAdd: () => _addMission(),
-            onMine: () => _addMission(tab: 5),
           ),
           const SizedBox(height: 26),
           _WeekStrip(
             today: today,
             byDay: byDay,
             loadFailed: _loadFailed,
-            todayCount: todayRecords.length,
             recordCount: _records.length,
             onRetry: _refreshCount,
             onOpenRecords: () => _selectTab(_recordsTab),
             onOpenDay: _openDay,
           ),
           const SizedBox(height: 14),
-          _LetterRow(
-            onTap: _openLetters,
+          _ShortcutRow(
+            onLetters: _openLetters,
+            onMine: () => _addMission(tab: 5),
             waiting: _prefs.letters.where((l) => !l.arrived(now)).length,
             arrived: _prefs.letters.where((l) => l.arrived(now) && !l.opened).length,
           ),
@@ -1151,6 +1153,50 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
 /// 며칠 쉬다 돌아왔을 때. 쉰 날을 탓하지 않고 반겨 준다.
+/// 홈에서 쓰는 아래쪽 판: 그림·설명·버튼을 화면 아래에서 올려 보여 준다.
+class _InfoSheet extends StatelessWidget {
+  const _InfoSheet({required this.title, required this.content, required this.actions, this.icon});
+
+  final Widget? icon;
+  final Widget title;
+  final Widget content;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[icon!, const SizedBox(height: 8)],
+            DefaultTextStyle.merge(
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: JdColors.ink),
+              child: title,
+            ),
+            const SizedBox(height: 12),
+            DefaultTextStyle.merge(
+              style: TextStyle(fontSize: 14, height: 1.45, color: JdColors.subtle),
+              textAlign: TextAlign.center,
+              child: content,
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                for (var i = 0; i < actions.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: actions[i]),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _WelcomeBack extends StatelessWidget {
   const _WelcomeBack({required this.daysAway, required this.buddy});
 
@@ -1173,7 +1219,7 @@ class _WelcomeBack extends StatelessWidget {
                 Text('다시 와줘서 반가워요',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: JdColors.woodText)),
                 const SizedBox(height: 4),
-                Text('쉬었던 날도 괜찮아요. 그동안 채운 방은 그대로예요.\n오늘은 제일 쉬운 거 하나만 해 볼까요?',
+                Text('그동안 채운 방은 그대로예요. 오늘은 쉬운 거 하나만 해 봐요.',
                     style: TextStyle(fontSize: 13, height: 1.45, color: JdColors.subtle)),
               ],
             ),
@@ -1548,7 +1594,6 @@ class _WeekStrip extends StatelessWidget {
     required this.today,
     required this.byDay,
     required this.loadFailed,
-    required this.todayCount,
     required this.recordCount,
     required this.onRetry,
     required this.onOpenRecords,
@@ -1558,7 +1603,6 @@ class _WeekStrip extends StatelessWidget {
   final DateTime today;
   final Map<DateTime, List<MissionRecord>> byDay;
   final bool loadFailed;
-  final int todayCount;
   final int recordCount;
   final VoidCallback onRetry;
   final VoidCallback onOpenRecords;
@@ -1571,7 +1615,7 @@ class _WeekStrip extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionTitle(
-          title: '${today.year}년 ${today.month}월',
+          title: '이번 주',
           trailing: InkWell(
             onTap: loadFailed ? onRetry : onOpenRecords,
             child: Padding(
@@ -1581,7 +1625,7 @@ class _WeekStrip extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      loadFailed ? '다시 불러오기' : '전체 기록 $recordCount개 보기',
+                      loadFailed ? '기록을 불러오지 못했어요 · 다시' : '기록 $recordCount개 보기',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.woodText),
@@ -1594,7 +1638,7 @@ class _WeekStrip extends StatelessWidget {
           ),
         ),
         AppCard(
-          padding: const EdgeInsets.fromLTRB(8, 14, 8, 14),
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1603,24 +1647,6 @@ class _WeekStrip extends StatelessWidget {
                   for (var i = 0; i < 7; i++)
                     Expanded(child: _day(monday.add(Duration(days: i)), _weekdays[i])),
                 ],
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-                child: Divider(height: 1, color: JdColors.seam),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        loadFailed ? '기록을 불러오지 못했어요' : '오늘 $todayCount번 완료',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: JdColors.ink),
-                      ),
-                    ),
-                    if (!loadFailed) _Legend(),
-                  ],
-                ),
               ),
             ],
           ),
@@ -1683,31 +1709,6 @@ class _DayCell extends StatelessWidget {
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
                       color: count >= 2 ? Colors.white : JdColors.woodText)),
-    );
-  }
-}
-
-/// 날짜 칸 색 설명.
-class _Legend extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    Widget swatch(Color c) => Container(
-          width: 10,
-          height: 10,
-          margin: const EdgeInsets.only(left: 3),
-          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-        );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('적게', style: TextStyle(fontSize: 11, color: JdColors.faint)),
-        const SizedBox(width: 2),
-        swatch(JdColors.woodLight),
-        swatch(JdColors.wood),
-        swatch(JdColors.leaf),
-        const SizedBox(width: 4),
-        Text('다', style: TextStyle(fontSize: 11, color: JdColors.faint)),
-      ],
     );
   }
 }
@@ -1846,62 +1847,24 @@ class _MissionRow extends StatelessWidget {
   }
 }
 
-/// 내 미션 추가 줄. 비어 있으면 설명을 함께 보여 준다.
-class _AddMissionRow extends StatelessWidget {
-  const _AddMissionRow({required this.onTap, this.hint});
-  final VoidCallback onTap;
-  final String? hint;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: JdColors.paperDeep, borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.add_rounded, size: 22, color: JdColors.woodText),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('미션 더하기',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.woodText)),
-                  if (hint != null)
-                    Text(hint!, style: TextStyle(fontSize: 12, color: JdColors.faint)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 편지함 입구: 기다리는 편지와 새로 도착한 편지 수.
-class _LetterRow extends StatelessWidget {
-  const _LetterRow({required this.onTap, required this.waiting, required this.arrived});
-  final VoidCallback onTap;
+/// 홈 맨 아래 바로가기 두 칸: 편지함, 내 미션. 가로로 나란히 둬서 세로 길이를 줄인다.
+class _ShortcutRow extends StatelessWidget {
+  const _ShortcutRow({required this.onLetters, required this.onMine, required this.waiting, required this.arrived});
+  final VoidCallback onLetters;
+  final VoidCallback onMine;
   final int waiting;
   final int arrived;
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(
-            children: [
-              PixelGlyph(
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _ShortcutCard(
+              onTap: onLetters,
+              icon: PixelGlyph(
                 rows: const [
                   'oooooooooo',
                   'owwwwwwwwo',
@@ -1914,25 +1877,64 @@ class _LetterRow extends StatelessWidget {
                 palette: {'o': JdColors.woodText, 'w': JdColors.cream},
                 size: 16,
               ),
-              const SizedBox(width: 14),
+              title: '편지함',
+              note: arrived > 0
+                  ? '새 편지 $arrived통'
+                  : waiting > 0
+                      ? '기다리는 편지 $waiting통'
+                      : '미래의 나에게',
+              highlight: arrived > 0,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _ShortcutCard(
+              key: const Key('myMissions'),
+              onTap: onMine,
+              icon: Icon(Icons.star_rounded, size: 20, color: JdColors.wood),
+              title: '내 미션',
+              note: '만들고 관리하기',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShortcutCard extends StatelessWidget {
+  const _ShortcutCard(
+      {super.key, required this.onTap, required this.icon, required this.title, required this.note, this.highlight = false});
+  final VoidCallback onTap;
+  final Widget icon;
+  final String title;
+  final String note;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Row(
+            children: [
+              SizedBox(width: 22, child: Center(child: icon)),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('미래의 나에게 · 편지함',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.ink)),
-                    Text(
-                      arrived > 0
-                          ? '새 편지 $arrived통이 도착했어요'
-                          : waiting > 0
-                              ? '봉인된 편지 $waiting통이 기다리고 있어요'
-                              : '7일, 30일, 100일 뒤의 나에게 편지를 써요',
-                      style: TextStyle(fontSize: 12, color: arrived > 0 ? JdColors.woodText : JdColors.faint),
-                    ),
+                    Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JdColors.ink)),
+                    Text(note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: highlight ? JdColors.woodText : JdColors.faint)),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: JdColors.faint),
             ],
           ),
         ),
@@ -1941,8 +1943,9 @@ class _LetterRow extends StatelessWidget {
   }
 }
 
-/// 오늘의 미션 판: 컨디션, 진행도, 미션 줄, 더하기.
-class _TodayMissions extends StatelessWidget {
+/// 오늘의 미션 판. 안 한 미션을 먼저 3개까지 보여 주고, 나머지는 '전체 보기' 판에서 본다.
+/// 끝낸 미션은 한 줄로 접어 둔다. 컨디션은 제목 옆 버튼을 눌러 아래 판에서 고른다.
+class _TodayMissions extends StatefulWidget {
   const _TodayMissions({
     required this.plan,
     required this.missionOf,
@@ -1955,7 +1958,6 @@ class _TodayMissions extends StatelessWidget {
     required this.onSwap,
     required this.onRemove,
     required this.onAdd,
-    required this.onMine,
   });
 
   final DailyPlan? plan;
@@ -1969,11 +1971,120 @@ class _TodayMissions extends StatelessWidget {
   final ValueChanged<int> onSwap;
   final ValueChanged<int> onRemove;
   final VoidCallback onAdd;
-  final VoidCallback onMine;
+
+  @override
+  State<_TodayMissions> createState() => _TodayMissionsState();
+}
+
+class _TodayMissionsState extends State<_TodayMissions> {
+  /// 홈에 바로 보이는 안 한 미션 수.
+  static const _shownTodo = 3;
+
+  bool _doneOpen = false;
+
+  Widget _row(DailyPlan plan, int i, PlanSlot slot, Mission m, {VoidCallback? after}) {
+    final w = widget;
+    final completed = w.done(m.id);
+    void act(VoidCallback f) {
+      after?.call();
+      f();
+    }
+
+    return _MissionRow(
+      key: ValueKey('plan-${m.id}'),
+      mission: m,
+      level: plan.levelOf(slot),
+      completed: completed,
+      running: w.running.contains(m.id),
+      subtitle: m.id == 'discovery'
+          ? '주제: ${w.theme.title}'
+          : m.id == 'today_color'
+              ? '오늘의 색: ${w.dayColor.name}'
+              : null,
+      swatch: m.id == 'today_color' ? w.dayColor.color : null,
+      tag: slot.source == SlotSource.recommended ? null : (slot.source == SlotSource.mine ? '내 미션' : '더한 미션'),
+      onTap: () => act(() => w.onOpen(m)),
+      trailing: completed
+          ? null
+          : slot.source == SlotSource.recommended
+              ? IconButton(
+                  key: ValueKey('swap-${m.id}'),
+                  tooltip: '다른 미션으로 바꾸기',
+                  icon: const Icon(Icons.shuffle_rounded, size: 20),
+                  color: JdColors.woodText,
+                  onPressed: () => act(() => w.onSwap(i)),
+                )
+              : IconButton(
+                  key: ValueKey('remove-${m.id}'),
+                  tooltip: '오늘 목록에서 빼기',
+                  icon: const Icon(Icons.close, size: 18),
+                  color: JdColors.faint,
+                  onPressed: () => act(() => w.onRemove(i)),
+                ),
+    );
+  }
+
+  /// 오늘 미션 전체를 아래 판에서 본다. 고르면 판을 닫고 그 동작을 한다.
+  Future<void> _openAll(DailyPlan plan, List<(int, PlanSlot, Mission)> rows) {
+    final ordered = [
+      ...rows.where((r) => !widget.done(r.$3.id)),
+      ...rows.where((r) => widget.done(r.$3.id)),
+    ];
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SectionTitle(title: '오늘의 미션 전체', note: '${rows.length}개'),
+                _MissionPanel(children: [
+                  for (final (i, slot, m) in ordered) _row(plan, i, slot, m, after: () => Navigator.of(ctx).pop()),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickCondition(DailyPlan plan) {
+    return showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('오늘 컨디션', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: JdColors.ink)),
+              const SizedBox(height: 4),
+              Text('고르면 컨디션에 맞는 미션을 추천해요',
+                  style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+              const SizedBox(height: 14),
+              _ConditionPicker(
+                selected: plan.condition,
+                onChanged: (c) {
+                  Navigator.of(ctx).pop();
+                  widget.onCondition(c);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final plan = this.plan;
+    final plan = widget.plan;
     if (plan == null) {
       return const Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1985,71 +2096,94 @@ class _TodayMissions extends StatelessWidget {
     }
     final rows = <(int, PlanSlot, Mission)>[
       for (var i = 0; i < plan.slots.length; i++)
-        if (missionOf(plan.slots[i]) case final m?) (i, plan.slots[i], m),
+        if (widget.missionOf(plan.slots[i]) case final m?) (i, plan.slots[i], m),
     ];
-    final doneCount = rows.where((r) => done(r.$3.id)).length;
+    final todo = rows.where((r) => !widget.done(r.$3.id)).toList();
+    final finished = rows.where((r) => widget.done(r.$3.id)).toList();
+    final hidden = todo.length - _shownTodo;
+    final c = plan.condition;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionTitle(
           title: '오늘의 미션',
           note: '하나만 해도 충분해요',
-          trailing: Text('$doneCount/${rows.length}',
-              key: const Key('planProgress'),
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JdColors.subtle)),
-        ),
-        _ConditionPicker(selected: plan.condition, onChanged: onCondition),
-        const SizedBox(height: 10),
-        SoftBar(value: rows.isEmpty ? 0 : doneCount / rows.length, color: JdColors.leaf, height: 6),
-        const SizedBox(height: 10),
-        _MissionPanel(children: [
-          for (final (i, slot, m) in rows)
-            _MissionRow(
-              key: ValueKey('plan-${m.id}'),
-              mission: m,
-              level: plan.levelOf(slot),
-              completed: done(m.id),
-              running: running.contains(m.id),
-              subtitle: m.id == 'discovery'
-                  ? '주제: ${theme.title}'
-                  : m.id == 'today_color'
-                      ? '오늘의 색: ${dayColor.name}'
-                      : null,
-              swatch: m.id == 'today_color' ? dayColor.color : null,
-              tag: slot.source == SlotSource.recommended ? null : (slot.source == SlotSource.mine ? '내 미션' : '더한 미션'),
-              onTap: () => onOpen(m),
-              trailing: done(m.id)
-                  ? null
-                  : slot.source == SlotSource.recommended
-                      ? IconButton(
-                          key: ValueKey('swap-${m.id}'),
-                          tooltip: '다른 미션으로 바꾸기',
-                          icon: const Icon(Icons.shuffle_rounded, size: 20),
-                          color: JdColors.woodText,
-                          onPressed: () => onSwap(i),
-                        )
-                      : IconButton(
-                          key: ValueKey('remove-${m.id}'),
-                          tooltip: '오늘 목록에서 빼기',
-                          icon: const Icon(Icons.close, size: 18),
-                          color: JdColors.faint,
-                          onPressed: () => onRemove(i),
-                        ),
-            ),
-          if (!plan.full)
-            _AddMissionRow(
-              onTap: onAdd,
-              hint: '목록에서 고르거나 내 미션을 만들어요 (${plan.slots.length}/$kMaxActiveMissions)',
-            ),
-        ]),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            key: const Key('myMissions'),
-            onPressed: onMine,
-            icon: const Icon(Icons.star_outline_rounded, size: 18),
-            label: const Text('내 미션 관리'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                key: const Key('conditionButton'),
+                customBorder: JdShapes.chip,
+                onTap: () => _pickCondition(plan),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: ShapeDecoration(
+                    color: c == null ? JdColors.cream : JdColors.soloTint,
+                    shape: c == null ? JdShapes.chip : JdShapes.chipOn,
+                  ),
+                  child: Text(c == null ? '컨디션' : '${c.emoji} ${c.label}',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: c == null ? JdColors.subtle : JdColors.soloText)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text('${finished.length}/${rows.length}',
+                  key: const Key('planProgress'),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JdColors.subtle)),
+            ],
           ),
+        ),
+        _MissionPanel(children: [
+          if (todo.isEmpty && rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Text('오늘 미션을 다 했어요!',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.leafDeep)),
+            ),
+          for (final (i, slot, m) in todo.take(_shownTodo)) _row(plan, i, slot, m),
+          if (finished.isNotEmpty) ...[
+            InkWell(
+              key: const Key('doneToggle'),
+              onTap: () => setState(() => _doneOpen = !_doneOpen),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 11, 12, 11),
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle_rounded, size: 18, color: JdColors.leaf),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('완료한 미션 ${finished.length}개',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: JdColors.subtle)),
+                    ),
+                    Icon(_doneOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                        size: 20, color: JdColors.faint),
+                  ],
+                ),
+              ),
+            ),
+            if (_doneOpen)
+              for (final (i, slot, m) in finished) _row(plan, i, slot, m),
+          ],
+        ]),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            if (!plan.full)
+              TextButton.icon(
+                onPressed: widget.onAdd,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text('미션 더하기 ${plan.slots.length}/$kMaxActiveMissions'),
+              ),
+            const Spacer(),
+            if (hidden > 0)
+              TextButton(
+                key: const Key('allMissions'),
+                onPressed: () => _openAll(plan, rows),
+                child: Text('전체 보기 +$hidden'),
+              ),
+          ],
         ),
       ],
     );
@@ -2065,11 +2199,9 @@ class _ConditionPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(selected == null ? '오늘 컨디션은 어때요? (선택)' : '컨디션에 맞춰 골랐어요',
-            style: TextStyle(fontSize: 12, color: JdColors.subtle)),
-        const SizedBox(height: 6),
         Row(
           children: [
             for (final c in Condition.values) ...[
