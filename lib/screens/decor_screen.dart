@@ -103,7 +103,7 @@ class _DecorScreenState extends State<DecorScreen> {
                 n: 1,
                 icon: Icons.storefront_rounded,
                 title: '상점에서 사요',
-                text: shopIsFree ? '지금은 모두 0코인이에요' : '코인은 미션을 하면 생겨요',
+                text: shopIsFree ? '지금은 오픈 기념으로 모두 무료예요' : '코인은 미션을 하면 생겨요',
               ),
               const _GuideStep(
                 n: 2,
@@ -862,7 +862,7 @@ class _DecorScreenState extends State<DecorScreen> {
   List<Widget> _shopNote() => [
         const SizedBox(height: 14),
         Text(
-          shopIsFree ? '지금은 시험 기간이라 상점이 모두 0코인이에요.' : '코인은 미션을 하면 10개씩 생겨요.',
+          shopIsFree ? '지금은 오픈 기념으로 모든 소품이 무료예요.' : '코인은 미션을 하면 10개씩 생겨요.',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 12, color: _Soft.brownSoft),
         ),

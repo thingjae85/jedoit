@@ -394,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (ctx) => AlertDialog(
         title: const Text('어떻게 참여할까요?'),
         content: const Text(
-          '회원가입 없이 닉네임만으로 바로 참여할 수 있어요(테스트용). '
+          '회원가입 없이 닉네임만으로 바로 참여할 수 있어요. '
           '게스트 기록은 이 브라우저에서만 이어서 볼 수 있어요.',
         ),
         actions: [
@@ -416,6 +416,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await widget.account!.signInAsGuest();
       return true;
     } catch (_) {
+      // 게스트 계정은 만들어졌는데 뒤처리에서 오류가 난 경우에는 그대로 이어서 진행한다.
+      if (widget.account!.signedIn) return true;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('바로 참여하지 못했어요. 잠시 후 다시 시도해 주세요')),
@@ -527,7 +529,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!await _readyForChallenge() || !mounted) return;
     final invite = widget.drafts?.invite;
     // 방금 로그인했는데 이미 참여 중인 방이 있으면, 초대받은 게 아닌 한 목록을 먼저 보여 준다.
-    if (!wasSignedIn && invite == null && _joined.isNotEmpty) return;
+    // 게스트로 막 들어온 경우는 참여 중인 방이 있을 수 없으므로 바로 만들기 화면으로 간다.
+    final justGuest = !wasSignedIn && (widget.account?.isGuest ?? false);
+    if (!wasSignedIn && !justGuest && invite == null && _joined.isNotEmpty) return;
     final roomId = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => RoomEntryScreen(
@@ -674,7 +678,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ..hideCurrentSnackBar()
       ..showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 3),
+        duration: const Duration(seconds: 4),
+        // 로그인 버튼이 붙어 있어도 몇 초 뒤엔 사라져야 아래 버튼을 가리지 않는다.
+        persist: false,
         content: Text(saved.counts ? '+${saved.coins} 코인 · $message' : message),
         action: offerSignIn
             ? SnackBarAction(label: 'Google 로그인', onPressed: _signIn)
@@ -1820,17 +1826,25 @@ class _MissionRow extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(height: 3),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 3,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      // 한 줄에 둔다. 설명이 길면 설명만 줄이고 코인은 항상 같은 줄 끝에 보인다.
+                      Row(
                         children: [
                           CategoryBadge(category: m.category, special: m.special, small: true),
-                          if (running)
+                          const SizedBox(width: 6),
+                          if (running) ...[
                             Text('진행 중',
                                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: JdColors.leafDeep)),
-                          if (tag != null) Text(tag!, style: TextStyle(fontSize: 11, color: JdColors.faint)),
-                          Text(missionMetaLine(m, level), style: TextStyle(fontSize: 11, color: JdColors.faint)),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              [if (tag != null) tag!, missionMetaLine(m, level)].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: JdColors.faint),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
                           RewardTag(coins: m.rewardAt(level)),
                         ],
                       ),
@@ -2480,7 +2494,7 @@ class _AccountCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       account.isGuest
-                          ? '게스트로 참여 중이에요 (테스트).\n이 브라우저에서만 이어서 쓸 수 있어요.'
+                          ? '게스트로 참여 중이에요.\n이 브라우저에서만 이어서 쓸 수 있어요.'
                           : '${account.email ?? 'Google 계정'}로 로그인했어요.\n기록이 내 계정에도 저장돼요.',
                       style: const TextStyle(fontSize: 13),
                     ),

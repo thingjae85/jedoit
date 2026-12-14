@@ -50,7 +50,7 @@ class RoomScreen extends StatefulWidget {
     required this.rooms,
     required this.roomId,
     this.now = DateTime.now,
-    this.autoRefresh = const Duration(seconds: 8),
+    this.autoRefresh = const Duration(seconds: 5),
     this.chat,
   });
 
@@ -279,7 +279,11 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
           void pick() => Navigator.of(ctx).pop(t);
           return t == late
               ? FilledButton(key: Key(t ? 'startTomorrow' : 'startToday'), onPressed: pick, child: label)
-              : OutlinedButton(key: Key(t ? 'startTomorrow' : 'startToday'), onPressed: pick, child: label);
+              : OutlinedButton(
+                  key: Key(t ? 'startTomorrow' : 'startToday'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  onPressed: pick,
+                  child: label);
         }
 
         return AlertDialog(
@@ -288,10 +292,19 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
               '오늘부터: 오늘이 1일차예요.\n'
               '내일부터: 내일 0시에 시작해요.${late ? ' 저녁이라 내일부터를 추천해요.' : ''}\n'
               '확정 후에는 새로 참가할 수 없어요.'),
+          // 추천 버튼이 한 줄을 다 쓰므로, 세 버튼을 위에서 아래로 같은 폭으로 쌓는다.
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('취소')),
-            choice(false),
-            choice(true),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                choice(late),
+                const SizedBox(height: 8),
+                choice(!late),
+                const SizedBox(height: 4),
+                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('취소')),
+              ],
+            ),
           ],
         );
       },

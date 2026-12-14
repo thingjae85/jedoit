@@ -6,6 +6,7 @@ import '../models/room.dart';
 import '../services/chat_service.dart';
 import '../services/room_service.dart';
 import '../theme.dart';
+import '../utils/format.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/room_feed.dart';
 
@@ -20,7 +21,7 @@ class ChatScreen extends StatefulWidget {
     required this.title,
     this.rooms,
     this.members = const [],
-    this.poll = const Duration(seconds: 10),
+    this.poll = const Duration(seconds: 5),
     this.embedded = false,
   });
 
@@ -829,14 +830,14 @@ class _TextBubble extends StatelessWidget {
         border: isMe ? null : Border.all(color: JdColors.line),
       ),
       child: quote == null
-          ? Text(text, style: TextStyle(fontSize: 15, height: 1.35, color: JdColors.ink))
+          ? Text(keepWords(text), semanticsLabel: text, style: TextStyle(fontSize: 15, height: 1.35, color: JdColors.ink))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 quote!,
                 const SizedBox(height: 6),
-                Text(text, style: TextStyle(fontSize: 15, height: 1.35, color: JdColors.ink)),
+                Text(keepWords(text), semanticsLabel: text, style: TextStyle(fontSize: 15, height: 1.35, color: JdColors.ink)),
               ],
             ),
     );

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:jeoduit/utils/format.dart';
 import 'package:jeoduit/models/mission_record.dart';
 import 'package:jeoduit/models/room.dart';
 import 'package:jeoduit/screens/checkin_screen.dart';
@@ -1198,7 +1199,7 @@ void main() {
     await tester.tap(find.text('채팅'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('slimHeader')), findsOneWidget);
-    expect(find.text('너도 해'), findsOneWidget);
+    expect(find.text(keepWords('너도 해')), findsOneWidget); // 말풍선은 단어 중간에서 줄이 안 바뀌게 만든 글
     expect(find.byKey(const Key('chatUnread')), findsNothing);
     expect(find.text('오늘 인증하기'), findsNothing);
 

@@ -7,6 +7,12 @@ import 'package:jeoduit/screens/chat_screen.dart';
 import 'package:jeoduit/services/chat_service.dart';
 import 'package:jeoduit/services/room_service.dart';
 import 'package:jeoduit/widgets/room_feed.dart';
+import 'package:jeoduit/utils/format.dart';
+
+/// 말풍선은 단어 중간에서 줄이 안 바뀌게 글자 사이에 줄바꿈 금지 문자를 넣으므로, 원래 글로도 찾는다.
+Finder msg(String text) => find.byWidgetPredicate((w) =>
+    (w is Text && (w.data == text || w.data == keepWords(text) || w.textSpan?.toPlainText() == text)) ||
+    (w is EditableText && w.controller.text == text));
 
 class _FakeChat implements ChatService {
   final stored = <ChatMessage>[];
@@ -111,17 +117,17 @@ void main() {
       home: ChatScreen(chat: chat, roomId: 'room-1', title: '3일 책상 정리 챌린지', members: members, poll: null),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('다들 오늘 인증했어?'), findsOneWidget);
-    expect(find.text('민지'), findsOneWidget);
+    expect(msg('다들 오늘 인증했어?'), findsOneWidget);
+    expect(msg('민지'), findsOneWidget);
 
     chat.friendSays('나는 했어!');
     await tester.pumpAndSettle();
-    expect(find.text('나는 했어!'), findsOneWidget);
+    expect(msg('나는 했어!'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '  나도 방금 했어  ');
     await tester.tap(find.byTooltip('보내기'));
     await tester.pumpAndSettle();
-    expect(find.text('나도 방금 했어'), findsOneWidget);
+    expect(msg('나도 방금 했어'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
 
     await tester.pumpWidget(const SizedBox());
@@ -158,10 +164,10 @@ void main() {
       home: ChatScreen(chat: chat, rooms: rooms, roomId: 'room-1', title: '챌린지', members: members, poll: null),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('민지님이 인증했어요'), findsOneWidget);
-    expect(find.text('👏 1'), findsOneWidget);
+    expect(msg('민지님이 인증했어요'), findsOneWidget);
+    expect(msg('👏 1'), findsOneWidget);
 
-    await tester.tap(find.text('민지님이 인증했어요'));
+    await tester.tap(msg('민지님이 인증했어요'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reaction-민지#1@2026-11-14-fire')));
     await tester.pumpAndSettle();
@@ -169,7 +175,7 @@ void main() {
 
     Navigator.of(tester.element(find.byType(FeedCard))).pop();
     await tester.pumpAndSettle();
-    expect(find.text('👏 1  🔥 1'), findsOneWidget);
+    expect(msg('👏 1  🔥 1'), findsOneWidget);
   });
 
   testWidgets('단톡방: 보내기를 누르면 서버 답을 기다리지 않고 바로 말풍선이 뜬다', (tester) async {
@@ -182,12 +188,12 @@ void main() {
     await tester.enterText(find.byType(TextField), '바로 보여?');
     await tester.tap(find.byTooltip('보내기'));
     await tester.pump();
-    expect(find.text('바로 보여?'), findsOneWidget);
+    expect(msg('바로 보여?'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
 
     chat.gate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('바로 보여?'), findsOneWidget);
+    expect(msg('바로 보여?'), findsOneWidget);
     expect(chat.stored.where((m) => m.body == '바로 보여?'), hasLength(1));
   });
 
@@ -203,7 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('보내지 못했어요'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '안 갈 메시지');
-    expect(find.text('안 갈 메시지'), findsOneWidget); // 입력창 안의 글만 남는다
+    expect(msg('안 갈 메시지'), findsOneWidget); // 입력창 안의 글만 남는다
   });
 
   testWidgets('단톡방: 메시지를 길게 눌러 반응을 달고, 반응을 다시 누르면 취소된다', (tester) async {
@@ -213,17 +219,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('오늘 다 했다!'));
+    await tester.longPress(msg('오늘 다 했다!'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('react-1-heart')));
     await tester.pumpAndSettle();
     expect(chat.toggled, ['1:heart']);
-    expect(find.text('❤️ 1'), findsOneWidget);
+    expect(msg('❤️ 1'), findsOneWidget);
 
-    await tester.tap(find.text('❤️ 1'));
+    await tester.tap(msg('❤️ 1'));
     await tester.pumpAndSettle();
     expect(chat.toggled, ['1:heart', '1:heart']);
-    expect(find.text('❤️ 1'), findsNothing);
+    expect(msg('❤️ 1'), findsNothing);
   });
 
   testWidgets('단톡방: 메시지에 답장하면 원래 메시지가 인용으로 붙는다', (tester) async {
@@ -233,18 +239,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('내일 몇 시에 해?'));
+    await tester.longPress(msg('내일 몇 시에 해?'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('답장'));
+    await tester.tap(msg('답장'));
     await tester.pumpAndSettle();
-    expect(find.text('민지에게 답장'), findsOneWidget); // 입력창 위 표시
+    expect(msg('민지에게 답장'), findsOneWidget); // 입력창 위 표시
 
     await tester.enterText(find.byType(TextField), '9시!');
     await tester.tap(find.byTooltip('보내기'));
     await tester.pumpAndSettle();
     expect(chat.stored.last.replyTo, 1);
-    expect(find.text('9시!'), findsOneWidget);
-    expect(find.text('민지에게 답장'), findsOneWidget); // 말풍선 안 인용 (입력창 위 표시는 사라짐)
+    expect(msg('9시!'), findsOneWidget);
+    expect(msg('민지에게 답장'), findsOneWidget); // 말풍선 안 인용 (입력창 위 표시는 사라짐)
     expect(find.byTooltip('답장 취소'), findsNothing);
   });
 
@@ -270,19 +276,26 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('민지님이 인증했어요'));
+    await tester.tap(msg('민지님이 인증했어요'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('댓글 달기'));
+    await tester.tap(msg('댓글 달기'));
     await tester.pumpAndSettle();
-    expect(find.text('민지님 인증에 댓글'), findsOneWidget);
+    expect(msg('민지님 인증에 댓글'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '깔끔하다');
     await tester.tap(find.byTooltip('보내기'));
     await tester.pumpAndSettle();
     expect(chat.stored.last.replyCheckin?.key, '민지#1@2026-11-14');
-    expect(find.text('💬 1'), findsOneWidget);
+    expect(msg('💬 1'), findsOneWidget);
 
-    await tester.tap(find.text('민지님이 인증했어요'));
+    await tester.tap(msg('민지님이 인증했어요'));
     await tester.pumpAndSettle();
-    expect(find.text('나  깔끔하다'), findsOneWidget); // 카드 아래 댓글
+    expect(msg('나  깔끔하다'), findsOneWidget); // 카드 아래 댓글
+  });
+
+  test('말풍선 글은 띄어쓰기에서만 줄이 바뀌도록 글자 사이에 줄바꿈 금지 문자를 넣는다', () {
+    expect(keepWords('다들 화이팅'), '다\u2060들 화\u2060이\u2060팅');
+    expect(keepWords('좋아'), '좋\u2060아');
+    expect(keepWords('a b\nc'), 'a b\nc');
+    expect(keepWords(''), '');
   });
 }

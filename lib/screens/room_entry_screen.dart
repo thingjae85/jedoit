@@ -586,7 +586,7 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         icon: challengeIcon(_kind),
         title: _title.text.trim(),
         lines: [
-          ('기간', _days == 1 ? '1일 · ${_md(start)}' : '$_days일 · ${_md(start)} ~ ${_md(end)}'),
+          ('기간', _days == 1 ? '1일 · ${_md(start)}' : '$_days일\n${_md(start)} ~ ${_md(end)}'),
           ('인증 방식', photoMode && _captureOnly && !_restart ? '${_mode.label} · 바로 찍기' : _mode.label),
           ('참여 인원', '2~4명'),
           ('인증 횟수', '하루 한 번'),
@@ -679,7 +679,8 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         textInputAction: TextInputAction.done,
         decoration: InputDecoration(
           labelText: '이 방에서 쓸 닉네임',
-          helperText: 'Google 이름·이메일 대신 방에는 이 닉네임만 보여요',
+          helperText: '방에는 Google 이름 대신 이 닉네임만 보여요',
+          helperMaxLines: 2,
           errorText: _nicknameError,
         ),
         onChanged: (_) => setState(() {}),

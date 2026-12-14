@@ -155,7 +155,7 @@ void main() {
     }
     expect(find.text('하나만 해도 충분해요'), findsOneWidget);
     expect(find.text('방1'), findsOneWidget);
-    expect(find.text('오늘 0번 완료'), findsOneWidget);
+    expect(find.text('0/3'), findsOneWidget);
 
     await tester.tap(find.text('마이'));
     await tester.pumpAndSettle();
@@ -205,7 +205,10 @@ void main() {
     expect(saved.first.reward, 12);
     expect(find.textContaining('기록을 이 기기에 저장했어요'), findsOneWidget);
     expect(find.textContaining('+12 코인'), findsOneWidget);
-    expect(find.text('오늘 1번 완료'), findsOneWidget);
+    // 한 미션은 '완료한 미션' 줄로 접힌다.
+    expect(find.text('완료한 미션 1개'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('doneToggle')));
+    await tester.pumpAndSettle();
     // 첫 미션이면 침실 상자를 치우고 꾸미기가 열린다.
     expect(find.textContaining('상자를 치웠어요'), findsOneWidget);
     // 한 미션은 교체 버튼이 사라지고 완료로 보인다.
@@ -293,8 +296,10 @@ void main() {
     await repo.add(_record('today2', 'water', now));
     await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
     await tester.pumpAndSettle();
-    expect(find.text('오늘 2번 완료'), findsOneWidget);
-    expect(find.text('전체 기록 3개 보기'), findsOneWidget);
+    expect(find.text('기록 3개 보기'), findsOneWidget);
+    expect(find.text('완료한 미션 1개'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('doneToggle')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('오늘 완료했어요'), findsOneWidget);
   });
 
@@ -305,6 +310,8 @@ void main() {
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('conditionButton')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('condition-lively')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -319,11 +326,11 @@ void main() {
     final repo = _FailingRepository();
     await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
     await tester.pumpAndSettle();
-    expect(find.text('기록을 불러오지 못했어요'), findsOneWidget);
+    expect(find.text('기록을 불러오지 못했어요 · 다시'), findsOneWidget);
     repo.failLoad = false;
-    await tester.tap(find.text('다시 불러오기'));
+    await tester.tap(find.text('기록을 불러오지 못했어요 · 다시'));
     await tester.pumpAndSettle();
-    expect(find.text('오늘 0번 완료'), findsOneWidget);
+    expect(find.text('기록 0개 보기'), findsOneWidget);
   });
 
   testWidgets('저장에 실패하면 메모를 유지하고 재시도할 수 있다', (tester) async {

@@ -76,9 +76,12 @@ class MissionIcon extends StatelessWidget {
 /// "약 5분 · 타이머 · +12" 한 줄.
 String missionMetaLine(Mission mission, int level) {
   final goal = mission.goalAt(level);
+  final minutes = '${mission.minutesAt(level)}분';
+  final label = goal != null && mission.hasLevels ? goal.label : null;
   final parts = [
-    if (goal != null && mission.hasLevels) goal.label,
-    '약 ${mission.minutesAt(level)}분',
+    if (label != null) label,
+    // "3분 스트레칭 · 약 3분"처럼 같은 시간을 두 번 쓰지 않는다.
+    if (label == null || !label.contains(minutes)) '약 $minutes',
     mission.proof.label,
   ];
   return parts.join(' · ');
