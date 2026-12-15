@@ -11,6 +11,7 @@ import '../widgets/jd_widgets.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/skin.dart';
+import '../widgets/jd_dialog.dart';
 import 'collection_screens.dart';
 import 'mission_screen.dart' show BeforeAfterPair;
 
@@ -139,24 +140,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
     required String message,
     required String confirmLabel,
   }) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
+    return showJdConfirm(context, title: title, message: message, confirmLabel: confirmLabel, destructive: true);
   }
 
   Future<void> _deleteOne(MissionRecord record) async {
@@ -194,7 +178,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('종류별로 모아 보기', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const JdSheetTitle('종류별로 모아 보기'),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 6,

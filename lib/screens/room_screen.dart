@@ -20,6 +20,7 @@ import '../widgets/place_setup.dart';
 import '../widgets/profile_photo.dart';
 import '../widgets/room_feed.dart';
 import '../widgets/skin.dart';
+import '../widgets/jd_dialog.dart';
 import 'chat_screen.dart';
 import 'checkin_screen.dart';
 import 'room_entry_screen.dart';
@@ -274,38 +275,33 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
     final tomorrow = await showDialog<bool>(
       context: context,
       builder: (ctx) {
-        Widget choice(bool t) {
-          final label = Text(t ? '내일부터' : '오늘부터');
-          void pick() => Navigator.of(ctx).pop(t);
-          return t == late
-              ? FilledButton(key: Key(t ? 'startTomorrow' : 'startToday'), onPressed: pick, child: label)
-              : OutlinedButton(
+        var pick = late;
+        return StatefulBuilder(
+          builder: (ctx, setPick) {
+            Widget option(bool t) => _StartOption(
                   key: Key(t ? 'startTomorrow' : 'startToday'),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                  onPressed: pick,
-                  child: label);
-        }
-
-        return AlertDialog(
-          title: const Text('언제부터 시작할까요?'),
-          content: Text('지금 참가한 ${_members.length}명으로 $days일 동안 진행해요.\n'
-              '오늘부터: 오늘이 1일차예요.\n'
-              '내일부터: 내일 0시에 시작해요.${late ? ' 저녁이라 내일부터를 추천해요.' : ''}\n'
-              '확정 후에는 새로 참가할 수 없어요.'),
-          // 추천 버튼이 한 줄을 다 쓰므로, 세 버튼을 위에서 아래로 같은 폭으로 쌓는다.
-          actions: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                choice(late),
-                const SizedBox(height: 8),
-                choice(!late),
-                const SizedBox(height: 4),
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('취소')),
-              ],
-            ),
-          ],
+                  title: t ? '내일부터' : '오늘부터',
+                  note: t ? '내일 0시에 시작해요' : '오늘이 1일차예요',
+                  recommended: t == late,
+                  selected: pick == t,
+                  onTap: () => setPick(() => pick = t),
+                );
+            return JdDialog(
+              title: '언제부터 시작할까요?',
+              message: '${_members.length == 1 ? '혼자서' : '지금 참가한 ${_members.length}명이'} $days일 동안 진행해요. 확정 후에는 새로 참가할 수 없어요.'
+                  '${late ? ' 저녁이라 내일부터를 추천해요.' : ''}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [option(false), const SizedBox(height: 8), option(true)],
+              ),
+              actions: JdDialogButtons(
+                confirmLabel: '시작 확정',
+                confirmKey: const Key('startConfirm'),
+                cancelResult: null,
+                onConfirm: () => Navigator.of(ctx).pop(pick),
+              ),
+            );
+          },
         );
       },
     );
@@ -323,30 +319,20 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
       active
           ? '지금까지 쌓은 진행도는 방에 남고, 이후에는 인증과 방 보기가 끝나요.'
           : '시작 전에 나가면 이 방은 취소되고, 모두 새 방을 만들 수 있어요.',
+      confirmLabel: '나가기',
     );
     if (!ok) return;
     await _run(() => widget.rooms.leave(widget.roomId));
     if (mounted) Navigator.of(context).pop();
   }
 
-  Future<bool> _ask(String title, String message) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('확인')),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
+  Future<bool> _ask(String title, String message, {required String confirmLabel}) =>
+      showJdConfirm(context, title: title, message: message, confirmLabel: confirmLabel, destructive: true);
 
   Future<void> _deletePhoto(MyCheckin c) async {
     final ok = await _ask('사진을 삭제할까요?',
-        '사진과 메모가 지워져요. 완료 체크와 이미 쌓인 진행도는 그대로 남아요.');
+        '사진과 메모가 지워져요. 완료 체크와 이미 쌓인 진행도는 그대로 남아요.',
+        confirmLabel: '삭제');
     if (!ok) return;
     await _run(() => widget.rooms.deletePhoto(widget.roomId, c.date), done: '사진을 삭제했어요');
     await _load();
@@ -355,7 +341,8 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   Future<void> _cancelCheckin(MyCheckin c) async {
     final ok = await _ask('인증을 취소할까요?',
         '완료 체크가 취소되고 사진·메모가 지워져요. 현재 인증 수는 줄지만, 이미 쌓인 진행도는 남아요. '
-        '오늘 인증이라면 남은 사진 올리기 횟수 안에서 다시 인증할 수 있어요.');
+        '오늘 인증이라면 남은 사진 올리기 횟수 안에서 다시 인증할 수 있어요.',
+        confirmLabel: '인증 취소하기');
     if (!ok) return;
     await _run(() => widget.rooms.cancelCheckin(widget.roomId, c.date), done: '인증을 취소했어요');
     await _load();
@@ -680,8 +667,8 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
           if (s.isHost)
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: JdColors.together),
-              onPressed: _busy || _members.length < 2 ? null : _confirmStart,
-              child: Text(_members.length < 2 ? '2명 이상 모이면 시작할 수 있어요' : '이 인원으로 시작 확정'),
+              onPressed: _busy || _members.isEmpty ? null : _confirmStart,
+              child: Text(_members.length == 1 ? '혼자 시작 확정' : '이 인원으로 시작 확정'),
             ),
         ],
         // 장소를 정했으면 모두에게 보이고, 아직이면 모집 중에만 방장에게 권한다(그 뒤로는 더보기 메뉴에서).
@@ -909,7 +896,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
 
   String _statusDetail(RoomSummary s, RoomStatus status) => switch (status) {
         RoomStatus.recruiting =>
-          '2~4명이 모이면 방장이 시작을 확정해요. ${formatDateTime(s.recruitExpiresAt.toLocal())}까지 모집해요.',
+          '혼자서도, 최대 4명까지 함께해도 좋아요. 방장이 시작을 확정해요. ${formatDateTime(s.recruitExpiresAt.toLocal())}까지 모집해요.',
         RoomStatus.scheduled => '${formatDateTime(s.startsAt!.toLocal())}에 시작해서 ${s.days}일 동안 진행해요.',
         RoomStatus.active => '하루 한 번, ${withObject(s.title)} 하고 ${switch (s.checkinMode) {
             CheckinMode.result => '사진이나 짧은 동영상으로',
@@ -1297,6 +1284,61 @@ class _DayCell extends StatelessWidget {
           Text(future ? '-' : '$done/$members명',
               style: TextStyle(fontSize: 12, color: all ? Colors.white : JdColors.subtle)),
         ],
+      ),
+    );
+  }
+}
+
+/// 시작 확정 창의 고르기 칸 (오늘부터 / 내일부터).
+class _StartOption extends StatelessWidget {
+  const _StartOption({
+    super.key,
+    required this.title,
+    required this.note,
+    required this.recommended,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String note;
+  final bool recommended;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? JdColors.togetherChip : JdColors.cream,
+      shape: JdShapes.round(14, BorderSide(color: selected ? JdColors.together : JdColors.edgeStrong, width: selected ? 1.5 : 1)),
+      child: InkWell(
+        customBorder: JdShapes.round(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.ink)),
+                      if (recommended) ...[
+                        const SizedBox(width: 6),
+                        Text('추천', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: JdColors.together)),
+                      ],
+                    ]),
+                    const SizedBox(height: 2),
+                    Text(note, style: TextStyle(fontSize: 13, color: JdColors.subtle)),
+                  ],
+                ),
+              ),
+              Icon(selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+                  color: selected ? JdColors.together : JdColors.faint),
+            ],
+          ),
+        ),
       ),
     );
   }

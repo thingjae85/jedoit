@@ -23,6 +23,7 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../utils/photo.dart';
 import '../widgets/challenge_list.dart';
+import '../widgets/jd_dialog.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
@@ -391,20 +392,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<bool> _askHowToJoin() async {
     final choice = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('어떻게 참여할까요?'),
-        content: const Text(
-          '회원가입 없이 닉네임만으로 바로 참여할 수 있어요. '
-          '게스트 기록은 이 브라우저에서만 이어서 볼 수 있어요.',
+      builder: (ctx) => const JdDialog(
+        title: '어떻게 참여할까요?',
+        message: '회원가입 없이 닉네임만으로 바로 참여할 수 있어요. '
+            '게스트 기록은 이 브라우저에서만 이어서 볼 수 있어요.',
+        actions: JdDialogButtons(
+          cancelLabel: 'Google로 로그인',
+          cancelResult: 'google',
+          confirmLabel: '로그인 없이 참여',
+          confirmResult: 'guest',
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop('google'),
-              child: const Text('Google로 로그인')),
-          FilledButton(
-              onPressed: () => Navigator.of(ctx).pop('guest'),
-              child: const Text('로그인 없이 참여')),
-        ],
       ),
     );
     if (choice == 'google') {
@@ -428,40 +425,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _requestDeletion() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('계정 삭제를 요청할까요?'),
-        content: const Text(
-          '참여 중인 방에서 바로 나가고, 내 인증 사진은 지금부터 아무도 볼 수 없어요. '
+    final ok = await showJdConfirm(
+      context,
+      title: '계정 삭제를 요청할까요?',
+      message: '참여 중인 방에서 바로 나가고, 내 인증 사진은 지금부터 아무도 볼 수 없어요. '
           '이미 쌓인 진행도는 방에 남아요. 사진·기록·계정은 7일 안에 실제로 삭제돼요.',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('취소')),
-          FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('삭제 요청')),
-        ],
-      ),
+      confirmLabel: '삭제 요청',
+      destructive: true,
     );
     if (ok != true || !mounted) return;
     try {
       final due = await widget.account!.requestDeletion();
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('삭제 요청을 접수했어요'),
-          content: Text(
-              '접수일: ${formatDateTime(DateTime.now())}\n처리 예정일: ${formatDateTime(due.toLocal())}까지'),
-          actions: [
-            FilledButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('확인'))
-          ],
-        ),
+      await showJdNotice(
+        context,
+        title: '삭제 요청을 접수했어요',
+        message: '접수일: ${formatDateTime(DateTime.now())}\n처리 예정일: ${formatDateTime(due.toLocal())}까지',
       );
     } catch (_) {
       if (!mounted) return;
@@ -709,9 +688,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Text('$name${subjectParticle(name)} 생겼어요.\n이름은 연필을 눌러 바꿀 수 있어요.', textAlign: TextAlign.center),
           ],
         ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('들어가 보기')),
-        ],
+        actions: const JdDialogButtons(cancelLabel: null, confirmLabel: '들어가 보기', confirmResult: null),
       ),
     );
   }
@@ -745,10 +722,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('나중에')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('꾸미러 가기')),
-        ],
+        actions: const JdDialogButtons(cancelLabel: '나중에', confirmLabel: '꾸미러 가기'),
       ),
     );
     if (go != true || !mounted) return;
@@ -767,10 +741,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           '오늘의 미션을 하나 해 보세요.\n상자가 치워지면 꾸미기가 열려요.\n\n상점은 지금도 구경하고 미리 사 둘 수 있어요.',
           textAlign: TextAlign.center,
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('상점 구경하기')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('알겠어요')),
-        ],
+        actions: const JdDialogButtons(cancelLabel: '닫기', confirmLabel: '상점 구경하기'),
       ),
     );
     if (shop == true && mounted) await _openDecor(state, roomId, night);
@@ -835,8 +806,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Text('같이 지낼 친구', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: JdSheetTitle('같이 지낼 친구'),
             ),
             for (final b in kBuddies)
               ListTile(
@@ -1166,7 +1137,7 @@ class _InfoSheet extends StatelessWidget {
   final Widget? icon;
   final Widget title;
   final Widget content;
-  final List<Widget> actions;
+  final Widget actions;
 
   @override
   Widget build(BuildContext context) {
@@ -1187,15 +1158,8 @@ class _InfoSheet extends StatelessWidget {
               textAlign: TextAlign.center,
               child: content,
             ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                for (var i = 0; i < actions.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: actions[i]),
-                ],
-              ],
-            ),
+            const SizedBox(height: 22),
+            actions,
           ],
         ),
       ),
@@ -2460,20 +2424,13 @@ class _SkinOption extends StatelessWidget {
   }
 }
 
-Future<bool> _confirmGuestSignOut(BuildContext context) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('게스트에서 로그아웃할까요?'),
-      content: const Text('로그아웃하면 이 게스트 계정으로 다시 들어올 수 없어요. 참여 중인 방도 다시 볼 수 없어요.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('취소')),
-        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('로그아웃')),
-      ],
-    ),
-  );
-  return ok ?? false;
-}
+Future<bool> _confirmGuestSignOut(BuildContext context) => showJdConfirm(
+      context,
+      title: '게스트에서 로그아웃할까요?',
+      message: '로그아웃하면 이 게스트 계정으로 다시 들어올 수 없어요. 참여 중인 방도 다시 볼 수 없어요.',
+      confirmLabel: '로그아웃',
+      destructive: true,
+    );
 
 class _AccountCard extends StatelessWidget {
   const _AccountCard(

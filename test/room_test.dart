@@ -388,7 +388,7 @@ void main() {
     final summary = find.byKey(const Key('summary'));
     expect(find.descendant(of: summary, matching: find.text('책상 한 구역 정리')), findsOneWidget);
     expect(find.descendant(of: summary, matching: find.text('전후 비교')), findsOneWidget);
-    expect(find.descendant(of: summary, matching: find.text('2~4명')), findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text('1~4명')), findsOneWidget);
     expect(find.descendant(of: summary, matching: find.text('하루 한 번')), findsOneWidget);
     expect(find.descendant(of: summary, matching: find.text('1인당 2회')), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(FilledButton, '챌린지 만들기'));
@@ -455,7 +455,7 @@ void main() {
     expect(find.textContaining('한 번에 5개까지'), findsOneWidget);
   });
 
-  testWidgets('모집 중인 방은 초대 QR·코드를 보여 주고 혼자면 시작할 수 없다', (tester) async {
+  testWidgets('모집 중인 방은 초대 QR·코드를 보여 주고 혼자서도 시작할 수 있다', (tester) async {
     tester.view.physicalSize = const Size(800, 1800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -464,8 +464,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('inviteQr')), findsOneWidget);
     expect(find.text('ABCD2345'), findsOneWidget);
-    final start = find.widgetWithText(FilledButton, '2명 이상 모이면 시작할 수 있어요');
-    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    final start = find.widgetWithText(FilledButton, '혼자 시작 확정');
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
   });
 
   testWidgets('진행 중인 방은 H/T·목표를 보여 주고 사진 인증을 저장한다', (tester) async {
@@ -574,7 +574,7 @@ void main() {
     await tester.tap(find.text('사진 삭제'));
     await tester.pumpAndSettle();
     expect(find.textContaining('완료 체크와 이미 쌓인 진행도는 그대로'), findsOneWidget);
-    await tester.tap(find.text('확인'));
+    await tester.tap(find.text('삭제'));
     await tester.pumpAndSettle();
     expect(rooms.actions, ['photo 11']);
     expect(find.text('사진 삭제됨 · 완료 체크 유지'), findsOneWidget);
@@ -585,7 +585,7 @@ void main() {
     expect(find.text('사진 삭제'), findsNothing);
     await tester.tap(find.text('인증 취소'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('확인'));
+    await tester.tap(find.text('인증 취소하기'));
     await tester.pumpAndSettle();
     expect(rooms.actions, ['photo 11', 'cancel 11']);
     expect(find.text('11/11 인증 취소됨'), findsOneWidget);
@@ -1397,11 +1397,15 @@ void main() {
     expect(find.textContaining('내일부터를 추천해요'), findsOneWidget);
     await tester.tap(find.byKey(const Key('startTomorrow')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('startConfirm')));
+    await tester.pumpAndSettle();
     expect(find.text('확정했어요! 내일 0시에 시작해요'), findsOneWidget);
 
     await tester.tap(find.text('이 인원으로 시작 확정'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('startToday')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('startConfirm')));
     await tester.pumpAndSettle();
     expect(rooms.starts, [true, false]);
   });
