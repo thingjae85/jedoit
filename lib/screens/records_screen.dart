@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../models/mission.dart';
@@ -10,6 +8,7 @@ import '../theme.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/stored_photo.dart';
 import '../widgets/skin.dart';
 import '../widgets/jd_dialog.dart';
 import 'collection_screens.dart';
@@ -866,7 +865,7 @@ class _RecordTile extends StatelessWidget {
                   child: ClipPath(
                     key: ValueKey('recordPhoto-${record.id}'),
                     clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
-                    child: Image.memory(base64Decode(record.photo!),
+                    child: StoredPhoto(record.photo!,
                         width: 48, height: 48, fit: BoxFit.cover, gaplessPlayback: true,
                         errorBuilder: (_, __, ___) => const CheckSquare(checked: true)),
                   ),
@@ -943,7 +942,7 @@ Future<void> showRecordDetail(BuildContext context, MissionRecord record, {bool 
             else if (record.hasPhoto)
               InteractiveViewer(
                 maxScale: 4,
-                child: Image.memory(base64Decode(record.photo!),
+                child: StoredPhoto(record.photo!,
                     key: const Key('recordPhotoLarge'),
                     fit: BoxFit.contain,
                     gaplessPlayback: true,

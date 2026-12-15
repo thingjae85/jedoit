@@ -19,6 +19,7 @@ import '../utils/photo.dart';
 import '../utils/walk_meter.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/stored_photo.dart';
 
 /// 사진 한 장을 고른다. 고르지 않으면 null. 테스트에서 바꿔 끼운다.
 typedef PhotoPicker = Future<Uint8List?> Function();
@@ -647,7 +648,7 @@ class _MissionScreenState extends State<MissionScreen> {
             children: [
               ClipPath(
                 clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14)))),
-                child: Image.memory(base64Decode(_photo!), width: 88, height: 88, fit: BoxFit.cover),
+                child: StoredPhoto(_photo!, width: 88, height: 88, fit: BoxFit.cover),
               ),
               const SizedBox(width: 12),
               TextButton(
@@ -1057,7 +1058,7 @@ class _MissionScreenState extends State<MissionScreen> {
                 if (past.hasPhoto) ...[
                   ClipPath(
                     clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
-                    child: Image.memory(base64Decode(past.photo!), width: 72, height: 72, fit: BoxFit.cover),
+                    child: StoredPhoto(past.photo!, width: 72, height: 72, fit: BoxFit.cover),
                   ),
                   const SizedBox(width: 10),
                 ],
@@ -1286,7 +1287,7 @@ class _MissionResultViewState extends State<MissionResultView> with SingleTicker
                   clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14)))),
                   child: AspectRatio(
                     aspectRatio: 4 / 3,
-                    child: Image.memory(base64Decode(r.photo!), fit: BoxFit.cover, gaplessPlayback: true),
+                    child: StoredPhoto(r.photo!, fit: BoxFit.cover, gaplessPlayback: true),
                   ),
                 ),
               ],
@@ -1318,7 +1319,7 @@ class BeforeAfterPair extends StatelessWidget {
                 clipper: const ShapeBorderClipper(shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
                 child: AspectRatio(
                   aspectRatio: alignAspect,
-                  child: Image.memory(base64Decode(photo), fit: BoxFit.cover, gaplessPlayback: true),
+                  child: StoredPhoto(photo, fit: BoxFit.cover, gaplessPlayback: true),
                 ),
               ),
             ],
