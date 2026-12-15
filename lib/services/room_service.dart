@@ -13,7 +13,7 @@ String roomErrorMessage(Object error) {
     'invite_not_found': '초대 코드를 찾지 못했어요. 코드를 다시 확인해 주세요.',
     'invite_closed': '모집이 끝난 방이에요.',
     'room_full': '방이 가득 찼어요 (최대 4명).',
-    'need_two_members': '2명 이상 모여야 시작할 수 있어요.',
+    'need_two_members': '참가자가 있어야 시작할 수 있어요.',
     'not_host': '방장만 시작을 확정할 수 있어요.',
     'not_recruiting': '모집 중인 방이 아니에요.',
     'room_not_active': '지금은 인증 기간이 아니에요.',

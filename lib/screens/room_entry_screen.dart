@@ -586,9 +586,9 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         icon: challengeIcon(_kind),
         title: _title.text.trim(),
         lines: [
-          ('기간', _days == 1 ? '1일 · ${_md(start)}' : '$_days일 · ${_md(start)} ~ ${_md(end)}'),
+          ('기간', _days == 1 ? '1일 · ${_md(start)}' : '$_days일\n${_md(start)} ~ ${_md(end)}'),
           ('인증 방식', photoMode && _captureOnly && !_restart ? '${_mode.label} · 바로 찍기' : _mode.label),
-          ('참여 인원', '2~4명'),
+          ('참여 인원', '1~4명'),
           ('인증 횟수', '하루 한 번'),
           ('개인 목표', '1인당 $_goalPerPerson회'),
         ],
@@ -679,7 +679,8 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         textInputAction: TextInputAction.done,
         decoration: InputDecoration(
           labelText: '이 방에서 쓸 닉네임',
-          helperText: 'Google 이름·이메일 대신 방에는 이 닉네임만 보여요',
+          helperText: '방에는 Google 이름 대신 이 닉네임만 보여요',
+          helperMaxLines: 2,
           errorText: _nicknameError,
         ),
         onChanged: (_) => setState(() {}),
@@ -1036,7 +1037,7 @@ class _CreatedScreen extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: JdColors.ink)),
                       const SizedBox(height: 8),
-                      Text('${_subject(buddy.name)} 친구들 자리를 맡아 뒀어요.\n2명 이상 모이면 시작할 수 있어요.',
+                      Text('${_subject(buddy.name)} 친구들 자리를 맡아 뒀어요.\n혼자서도 바로 시작할 수 있어요.',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 14, height: 1.5, color: JdColors.subtle)),
                       const SizedBox(height: 24),

@@ -5,6 +5,7 @@ import '../services/space_store.dart';
 import '../theme.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/jd_dialog.dart';
 
 /// 오늘의 미션에 더할 미션을 고르는 시트. 갈래별 목록, 특별 미션, 내가 만든 미션.
 /// 고른 미션을 돌려준다. 내 미션을 만들면 저장한 뒤 그 미션을 돌려준다.
@@ -72,16 +73,12 @@ class _PickerSheetState extends State<_PickerSheet> {
   }
 
   Future<void> _delete(Mission m) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('이 미션을 지울까요?'),
-        content: const Text('지금까지 남긴 기록은 그대로 있어요.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('지우기')),
-        ],
-      ),
+    final ok = await showJdConfirm(
+      context,
+      title: '이 미션을 지울까요?',
+      message: '지금까지 남긴 기록은 그대로 있어요.',
+      confirmLabel: '지우기',
+      destructive: true,
     );
     if (ok != true || !mounted) return;
     final next = [for (final c in _custom) if (c.id != m.id) c];

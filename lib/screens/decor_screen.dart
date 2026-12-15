@@ -12,6 +12,7 @@ import '../services/space_store.dart';
 import '../theme.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/space_view.dart';
+import '../widgets/jd_dialog.dart';
 
 /// 꾸미기: 방 안 가구·소품·캐릭터를 손가락으로 집어서 아무 데나 끌어다 놓는다.
 /// 코인으로 소품을 사고, 안 쓰는 건 보관함에 넣는다.
@@ -93,9 +94,9 @@ class _DecorScreenState extends State<DecorScreen> {
 
   Future<void> _showGuide() => showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('꾸미기는 이렇게 해요', textAlign: TextAlign.center, style: gameText(size: 18, color: _Soft.brown)),
-          content: Column(
+        builder: (ctx) => JdDialog(
+          title: '꾸미기는 이렇게 해요',
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -103,7 +104,7 @@ class _DecorScreenState extends State<DecorScreen> {
                 n: 1,
                 icon: Icons.storefront_rounded,
                 title: '상점에서 사요',
-                text: shopIsFree ? '지금은 모두 0코인이에요' : '코인은 미션을 하면 생겨요',
+                text: shopIsFree ? '현재 테스트 중이라 모두 0코인이에요' : '코인은 미션을 하면 생겨요',
               ),
               const _GuideStep(
                 n: 2,
@@ -119,10 +120,7 @@ class _DecorScreenState extends State<DecorScreen> {
               ),
             ],
           ),
-          actionsAlignment: MainAxisAlignment.center,
-          actions: [
-            FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('시작하기')),
-          ],
+          actions: const JdDialogButtons(cancelLabel: null, confirmLabel: '시작하기', confirmResult: null),
         ),
       );
 
@@ -237,13 +235,14 @@ class _DecorScreenState extends State<DecorScreen> {
     if (price == 0) return true;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$name${objectParticle(name)} 살까요?'),
-        content: Row(children: [const PixelCoin(size: 16), const SizedBox(width: 6), Text('$price코인')]),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('그만두기')),
-          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('사기')),
-        ],
+      builder: (ctx) => JdDialog(
+        title: '$name${objectParticle(name)} 살까요?',
+        child: Row(children: [
+          const PixelCoin(size: 16),
+          const SizedBox(width: 6),
+          Text('$price코인', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: JdColors.ink)),
+        ]),
+        actions: const JdDialogButtons(confirmLabel: '사기'),
       ),
     );
     return ok ?? false;
@@ -862,7 +861,7 @@ class _DecorScreenState extends State<DecorScreen> {
   List<Widget> _shopNote() => [
         const SizedBox(height: 14),
         Text(
-          shopIsFree ? '지금은 시험 기간이라 상점이 모두 0코인이에요.' : '코인은 미션을 하면 10개씩 생겨요.',
+          shopIsFree ? '* 현재 테스트 중이라 가격은 모두 0코인입니다.' : '코인은 미션을 하면 10개씩 생겨요.',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 12, color: _Soft.brownSoft),
         ),

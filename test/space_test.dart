@@ -520,7 +520,7 @@ void main() {
     await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('미션 더하기'));
+    await tester.tap(find.textContaining('미션 더하기'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pickerTab-내 미션')));
     await tester.pumpAndSettle();
@@ -532,8 +532,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customSave')));
     await tester.pumpAndSettle();
-    expect(find.text('영양제 먹기'), findsOneWidget);
+    // 홈에는 안 한 미션 3개까지만 보이고, 4개째는 '전체 보기' 판에 있다.
+    expect(find.text('전체 보기 +1'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('planProgress'))).data, '0/4');
+    await tester.tap(find.byKey(const Key('allMissions')));
+    await tester.pumpAndSettle();
+    expect(find.text('영양제 먹기'), findsOneWidget);
 
     await tester.tap(find.text('영양제 먹기'));
     await tester.pumpAndSettle();

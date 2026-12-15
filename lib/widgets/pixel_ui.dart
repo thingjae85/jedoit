@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'jd_dialog.dart';
 
 /// 도트 그림과 어울리게 모서리를 계단처럼 깎은 네모.
 /// [step]은 계단 한 칸 크기, [steps]는 계단 수다. 테두리는 안쪽으로 그린다.
@@ -691,77 +692,22 @@ Future<String?> showRoomNameDialog(BuildContext context, {required String curren
   final controller = TextEditingController(text: current);
   return showDialog<String>(
     context: context,
-    builder: (ctx) => Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-      child: GamePanel(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const PixelPencil(size: 16),
-                const SizedBox(width: 8),
-                Text('방 이름 바꾸기', style: gameText(size: 16)),
-              ],
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              key: const Key('roomNameField'),
-              controller: controller,
-              autofocus: true,
-              maxLength: max,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (v) => Navigator.of(ctx).pop(v),
-              style: gameText(size: 16),
-              decoration: InputDecoration(
-                hintText: '예: 내 작업실',
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.zero,
-                  borderSide: BorderSide(color: JdColors.edgeStrong, width: 1.5),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.zero,
-                  borderSide: BorderSide(color: JdColors.edgeStrong, width: 1.5),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.zero,
-                  borderSide: BorderSide(color: JdColors.wood, width: 2),
-                ),
-              ),
-            ),
-            Text('비워 두면 처음 이름으로 돌아가요', style: TextStyle(fontSize: 12, color: JdColors.faint)),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: GameButton(
-                    label: '그만두기',
-                    expand: true,
-                    color: JdColors.paperDeep,
-                    lip: JdColors.seamDark,
-                    onTap: () => Navigator.of(ctx).pop(),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GameButton(
-                    label: '바꾸기',
-                    expand: true,
-                    color: JdColors.leaf,
-                    lip: JdColors.leafLip,
-                    textColor: JdColors.cream,
-                    onTap: () => Navigator.of(ctx).pop(controller.text),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+    builder: (ctx) => JdDialog(
+      title: '방 이름 바꾸기',
+      message: '비워 두면 처음 이름으로 돌아가요',
+      child: TextField(
+        key: const Key('roomNameField'),
+        controller: controller,
+        autofocus: true,
+        maxLength: max,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        decoration: const InputDecoration(hintText: '예: 내 작업실'),
+      ),
+      actions: JdDialogButtons(
+        confirmLabel: '바꾸기',
+        cancelResult: null,
+        onConfirm: () => Navigator.of(ctx).pop(controller.text),
       ),
     ),
   );

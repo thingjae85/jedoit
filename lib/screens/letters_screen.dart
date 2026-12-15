@@ -4,6 +4,7 @@ import '../services/space_store.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/jd_dialog.dart';
 
 /// 편지함: 도착한 편지와 아직 봉인된 편지.
 class LettersScreen extends StatefulWidget {
@@ -160,23 +161,11 @@ class _LetterTile extends StatelessWidget {
 Future<void> showLetter(BuildContext context, FutureLetter letter) {
   return showDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(letter.title.isEmpty ? '${letter.days}일 전의 내가 보낸 편지' : letter.title),
-      content: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('${formatDateTime(letter.writtenAt)}에 썼어요 · ${letter.days}일 만에 도착',
-                style: TextStyle(fontSize: 12, color: JdColors.subtle)),
-            const SizedBox(height: 12),
-            Text(letter.text, style: const TextStyle(fontSize: 15, height: 1.5)),
-          ],
-        ),
-      ),
-      actions: [
-        FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('간직하기')),
-      ],
+    builder: (ctx) => JdDialog(
+      title: letter.title.isEmpty ? '${letter.days}일 전의 내가 보낸 편지' : letter.title,
+      message: '${formatDateTime(letter.writtenAt)}에 썼어요 · ${letter.days}일 만에 도착',
+      child: Text(letter.text, style: TextStyle(fontSize: 15, height: 1.6, color: JdColors.ink)),
+      actions: const JdDialogButtons(cancelLabel: null, confirmLabel: '간직하기', confirmResult: null),
     ),
   );
 }

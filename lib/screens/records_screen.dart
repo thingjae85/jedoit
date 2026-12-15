@@ -11,6 +11,7 @@ import '../widgets/jd_widgets.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/skin.dart';
+import '../widgets/jd_dialog.dart';
 import 'collection_screens.dart';
 import 'mission_screen.dart' show BeforeAfterPair;
 
@@ -139,24 +140,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
     required String message,
     required String confirmLabel,
   }) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
+    return showJdConfirm(context, title: title, message: message, confirmLabel: confirmLabel, destructive: true);
   }
 
   Future<void> _deleteOne(MissionRecord record) async {
@@ -194,7 +178,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('종류별로 모아 보기', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              const JdSheetTitle('종류별로 모아 보기'),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 6,
@@ -941,16 +925,12 @@ class _RecordTile extends StatelessWidget {
 }
 
 /// 기록 하나를 크게 본다: 사진(전후), 미션 이름, 시각, 결과, 메모.
-Future<void> showRecordDetail(BuildContext context, MissionRecord record) {
+/// [asSheet]이면 화면 아래에서 올라오는 판으로 연다 (홈에서 쓴다).
+Future<void> showRecordDetail(BuildContext context, MissionRecord record, {bool asSheet = false}) {
   final t = record.completedAt.toLocal();
   final facts = recordFacts(record);
   final isLetter = record.data['letterId'] != null;
-  return showDialog<void>(
-    context: context,
-    builder: (ctx) => Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
+  Widget body(BuildContext ctx) => SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1002,17 +982,36 @@ Future<void> showRecordDetail(BuildContext context, MissionRecord record) {
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: '닫기',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
+                  if (!asSheet)
+                    IconButton(
+                      tooltip: '닫기',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
                 ],
               ),
             ),
           ],
         ),
+      );
+  if (asSheet) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: body(ctx),
+        ),
       ),
+    );
+  }
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
+      child: body(ctx),
     ),
   );
 }
