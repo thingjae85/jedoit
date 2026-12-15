@@ -317,6 +317,9 @@ void main() {
           repository: LocalRecordRepository(),
           missionsFor: (_) => [missionById('new_route')!, missionById('reading')!, missionById('song')!]));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // 첫 방 아래 꾸미기 안내가 있어 오늘의 미션이 화면 아래에 있다.
+      await tester.scrollUntilVisible(find.byKey(const Key('conditionButton')), 200);
       await tester.tap(find.byKey(const Key('conditionButton')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('condition-lively')));

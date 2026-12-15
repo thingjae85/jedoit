@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:jeoduit/app.dart';
+import 'package:jeoduit/models/buddy.dart';
 import 'package:jeoduit/models/decor.dart';
 import 'package:jeoduit/models/layout.dart';
 import 'package:jeoduit/models/mission.dart';
@@ -441,6 +442,35 @@ void main() {
     expect(find.text('나의 작은 방'), findsOneWidget);
     expect(find.byTooltip('고정 풀기'), findsOneWidget);
     expect((await SpaceStore().load()).pinnedRoom, 'bedroom');
+  });
+
+  testWidgets('처음 열면 인사하고, 꾸미기가 잠긴 동안 진행도를 보여 주며, 첫 미션을 마치면 안내가 사라진다', (tester) async {
+    _useTallScreen(tester);
+    final repo = LocalRecordRepository();
+    await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('어서 와!'), findsOneWidget);
+    expect(find.byKey(const Key('decorLockHint')), findsOneWidget);
+    expect(find.textContaining('꾸미기까지 미션 0/1'), findsOneWidget);
+
+    // 카드 오른쪽 '시작' 버튼으로 미션에 들어간다.
+    final first = _fixed(DateTime.now()).first;
+    await tester.tap(find.byKey(ValueKey('start-${first.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resultDone')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(buddyFirstMissionLine), findsOneWidget);
+    expect(find.byKey(const Key('decorLockHint')), findsNothing);
+
+    // 다음에 열면 첫인사 대신 평소 말을 한다.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(JeoduitApp(key: const ValueKey('again'), repository: LocalRecordRepository(), missionsFor: _fixed));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('어서 와!'), findsNothing);
   });
 
   testWidgets('며칠 쉬다 오면 반겨 주고 채운 방은 그대로다', (tester) async {

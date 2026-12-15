@@ -113,6 +113,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// 방금 해낸 미션에 대한 캐릭터 한마디와 방에 생긴 변화.
   String? _reaction;
+
+  /// 앱을 처음 연 날이면 캐릭터가 첫인사를 한다. 다음에 열 때부터는 하지 않는다.
+  bool _firstVisit = false;
   String? _change;
 
   /// 벽 액자에 걸린 사진(가장 최근에 사진을 남긴 기록).
@@ -129,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _roomsAccount = _accountKey;
     WidgetsBinding.instance.addObserver(this);
     _start();
+    _checkFirstVisit();
     _loadRoom();
     // 초대 QR·링크로 열었으면 바로 참가 흐름을 띄운다 (Google 로그인 후 돌아와도 같은 방으로).
     if (_challengeAvailable && widget.drafts?.invite != null) {
@@ -144,6 +148,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.account?.removeListener(_onAccountChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _checkFirstVisit() async {
+    try {
+      if (await _space.welcomed()) return;
+      await _space.setWelcomed();
+      if (mounted) setState(() => _firstVisit = true);
+    } catch (_) {}
   }
 
   Future<void> _start() async {
@@ -680,7 +692,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final count = _loadFailed ? before + (saved.counts ? 1 : 0) : countedRecords(_records);
     final event = saved.counts ? spaceEventAt(count) : null;
     setState(() {
-      _reaction = buddyReaction(mission, withPhoto: saved.hasPhoto, seed: count);
+      _reaction = event != null && event.roomId == 'bedroom' && event.stage == kDecorMinStage['bedroom']
+          ? buddyFirstMissionLine
+          : buddyReaction(mission, withPhoto: saved.hasPhoto, seed: count);
       final changes = [
         if (event != null && !event.opensRoom) '${_prefs.decor.roomName(event.roomId)} · ${event.line}',
         if (saved.hasPhoto) '사진이 벽 액자에 걸렸어요',
@@ -1022,7 +1036,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             hiveView: _prefs.hiveView && state.stages.length > 1,
             buddy: buddy,
             photo: _framePixels,
-            line: _reaction ?? buddyIdleLine(state, shown, doneToday: todayRecords.isNotEmpty, night: night),
+            line: _reaction ??
+                buddyIdleLine(state, shown, doneToday: todayRecords.isNotEmpty, night: night, firstVisit: _firstVisit),
             night: night,
             decor: _prefs.decor,
             onDecorate: canDecorate(shown, state.stageOf(shown))
@@ -1479,6 +1494,69 @@ class _RoomCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             child: _BuddyBubble(buddy: buddy, line: line, change: change, onTap: onTapBuddy),
+          ),
+          if (!hiveView && !canDecorate(shownRoom, state.stageOf(shownRoom)))
+            _DecorLockHint(done: state.missionCount, need: _decorUnlockCount(shownRoom)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 이 방의 꾸미기가 열리는 누적 미션 수. 처음부터 열려 있으면 0.
+int _decorUnlockCount(String roomId) {
+  final min = kDecorMinStage[roomId] ?? 0;
+  for (var i = 0; i < kSpaceTimeline.length; i++) {
+    final e = kSpaceTimeline[i];
+    if (e.roomId == roomId && e.stage >= min) return spaceThreshold(i);
+  }
+  return 0;
+}
+
+/// 꾸미기가 잠긴 동안 방 카드 아래에 보이는 진행도. 열리면 방 카드가 이 줄을 빼서 저절로 사라진다.
+class _DecorLockHint extends StatelessWidget {
+  const _DecorLockHint({required this.done, required this.need});
+
+  final int done;
+  final int need;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = need < 1 ? 1 : need;
+    final d = done.clamp(0, n);
+    const soft = Color(0xCCFFFFFF);
+    return Padding(
+      key: const Key('decorLockHint'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.lock_rounded, size: 13, color: soft),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('꾸미기까지 미션 $d/$n · ${n - d}개만 더 하면 열려요',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: soft)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // 각진 진행 막대. 움직이지 않고 지금 값만 보여 준다.
+          Container(
+            height: 8,
+            decoration: BoxDecoration(
+              color: const Color(0x26FFFFFF),
+              border: Border.all(color: const Color(0x66FFFFFF)),
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: d / n,
+                heightFactor: 1,
+                child: ColoredBox(color: JdColors.leaf),
+              ),
+            ),
           ),
         ],
       ),
@@ -2051,21 +2129,46 @@ class _TodayMissionsState extends State<_TodayMissions> {
       onTap: () => act(() => w.onOpen(m)),
       trailing: completed
           ? null
-          : slot.source == SlotSource.recommended
-              ? IconButton(
-                  key: ValueKey('swap-${m.id}'),
-                  tooltip: '다른 미션으로 바꾸기',
-                  icon: const Icon(Icons.shuffle_rounded, size: 20),
-                  color: JdColors.woodText,
-                  onPressed: () => act(() => w.onSwap(i)),
-                )
-              : IconButton(
-                  key: ValueKey('remove-${m.id}'),
-                  tooltip: '오늘 목록에서 빼기',
-                  icon: const Icon(Icons.close, size: 18),
-                  color: JdColors.faint,
-                  onPressed: () => act(() => w.onRemove(i)),
-                ),
+          : Padding(
+              padding: const EdgeInsets.only(left: 4, right: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton(
+                    key: ValueKey('start-${m.id}'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(56, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                    ),
+                    onPressed: () => act(() => w.onOpen(m)),
+                    child: Text(w.running.contains(m.id) ? '이어하기' : '시작'),
+                  ),
+                  // 바꾸기·빼기는 시작 버튼 아래에 작고 흐리게 둔다.
+                  slot.source == SlotSource.recommended
+                      ? IconButton(
+                          key: ValueKey('swap-${m.id}'),
+                          tooltip: '다른 미션으로 바꾸기',
+                          icon: const Icon(Icons.shuffle_rounded, size: 16),
+                          color: JdColors.faint,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 44, height: 28),
+                          onPressed: () => act(() => w.onSwap(i)),
+                        )
+                      : IconButton(
+                          key: ValueKey('remove-${m.id}'),
+                          tooltip: '오늘 목록에서 빼기',
+                          icon: const Icon(Icons.close, size: 16),
+                          color: JdColors.faint,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 44, height: 28),
+                          onPressed: () => act(() => w.onRemove(i)),
+                        ),
+                ],
+              ),
+            ),
     );
   }
 

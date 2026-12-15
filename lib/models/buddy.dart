@@ -56,12 +56,22 @@ String buddyReaction(Mission mission, {required bool withPhoto, int seed = 0}) {
   return lines[seed.abs() % lines.length];
 }
 
+/// 첫 미션을 마쳐 상자를 치웠을 때(꾸미기가 열릴 때) 한마디.
+const buddyFirstMissionLine = '해냈다! 네가 미션을 하니까 방이 바뀌었어.';
+
 /// 방 카드에 평소 떠 있는 혼잣말. 방 상태를 따라갈 뿐, 아무것도 요구하지 않는다.
-String buddyIdleLine(SpaceState state, String roomId, {required bool doneToday, bool night = false}) {
-  if (night) return doneToday ? '오늘도 하나 했네. 푹 쉬자.' : '조용한 밤이다. 나도 여기 있을게.';
-  if (doneToday) return '오늘 방이 조금 밝아졌어.';
+/// 첫 방이 아직 상자뿐일 때(꾸미기가 열리기 전)는 미션을 하면 방이 바뀐다는 것을 알려 준다.
+/// [firstVisit]이면 앱을 처음 연 날의 인사를 한다.
+String buddyIdleLine(SpaceState state, String roomId,
+    {required bool doneToday, bool night = false, bool firstVisit = false}) {
   final stage = state.stageOf(roomId);
-  if (roomId == kSpaceRooms.first.id && stage == 0) return '조금 어둡다. 그래도 여기 있을게.';
-  if (stage <= 2) return '오늘은 어떤 날일까.';
+  if (roomId == kSpaceRooms.first.id && stage == 0) {
+    return firstVisit
+        ? '어서 와! 아직 상자뿐이지만, 미션을 하나씩 하면 방이 달라질 거야.'
+        : '조금 어둡지? 미션 하나만 하면 상자를 치울 수 있어. 그럼 꾸미기도 열려.';
+  }
+  if (night) return doneToday ? '오늘도 하나 했네. 푹 쉬자.' : '조용한 밤이다. 미션 하나면 방이 조금 밝아질 거야.';
+  if (doneToday) return '오늘 방이 조금 밝아졌어.';
+  if (stage <= 2) return '미션을 할 때마다 방이 조금씩 바뀌어. 꾸미기도 해 봐!';
   return '여기 꽤 아늑해졌다.';
 }
