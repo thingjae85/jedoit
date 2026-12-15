@@ -10,6 +10,7 @@ import 'package:jeoduit/utils/format.dart';
 import 'package:jeoduit/models/mission_record.dart';
 import 'package:jeoduit/models/room.dart';
 import 'package:jeoduit/screens/checkin_screen.dart';
+import 'package:jeoduit/services/geocode.dart';
 import 'package:jeoduit/services/location.dart';
 import 'package:jeoduit/utils/before_after.dart';
 import 'package:jeoduit/widgets/place_setup.dart';
@@ -314,6 +315,7 @@ void _tall(WidgetTester tester) {
 }
 
 void main() {
+  PlaceSetupSheet.mapEnabled = false;
   test('초대 링크는 앱 주소에 invite 값만 붙인다', () {
     final link = inviteLink(Uri.parse('https://thingjae85.github.io/jedoit/?code=abc#/x'), 'ABCD2345');
     expect(link, 'https://thingjae85.github.io/jedoit/?invite=ABCD2345');
@@ -1016,12 +1018,86 @@ void main() {
     await tester.tap(find.text('300m'));
     await tester.pump();
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '이 장소로 정하기')).onPressed, isNull);
-    await tester.tap(find.text('지금 위치로 정하기'));
+    await tester.tap(find.text('지금 위치로'));
     await tester.pumpAndSettle();
     expect(find.text('위치를 잡았어요 (오차 9m)'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '이 장소로 정하기'));
     await tester.pumpAndSettle();
     expect(rooms.placeCalls, ['학교 도서관 37.55,126.98 300']);
+  });
+
+  testWidgets('장소 정하기 시트: 그곳에 없어도 검색해서 고른 곳으로 저장한다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms();
+    final queries = <String>[];
+    await tester.pumpWidget(_wrap(Scaffold(
+      body: PlaceSetupSheet(
+        rooms: rooms,
+        roomId: 'room-1',
+        locator: () async => throw LocationException('위치 권한 없음'),
+        search: (q) async {
+          queries.add(q);
+          return const [
+            PlaceHit(name: '중앙도서관', address: '중앙도서관, 관악구, 서울', lat: 37.459, lng: 126.951),
+            PlaceHit(name: '시립도서관', address: '시립도서관, 중구, 서울', lat: 37.56, lng: 126.97),
+          ];
+        },
+      ),
+    )));
+    await tester.enterText(find.byKey(const Key('placeSearch')), '중앙도서관');
+    await tester.tap(find.byKey(const Key('placeSearchGo')));
+    await tester.pumpAndSettle();
+    expect(queries, ['중앙도서관']);
+    await tester.tap(find.text('중앙도서관').last);
+    await tester.pumpAndSettle();
+    // 이름 칸이 비어 있으면 고른 곳 이름으로 채운다.
+    expect(tester.widget<TextField>(find.byKey(const Key('placeName'))).controller!.text, '중앙도서관');
+    expect(find.text('시립도서관'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '이 장소로 정하기'));
+    await tester.pumpAndSettle();
+    expect(rooms.placeCalls, ['중앙도서관 37.459,126.951 150']);
+  });
+
+  testWidgets('방 만들기 세부 설정에서 장소 인증을 켜고 검색으로 정하면, 방을 만든 뒤 장소도 저장한다', (tester) async {
+    _tall(tester);
+    SharedPreferences.setMockInitialValues({kRoomNicknameKey: '명재'});
+    PlaceSetupSheet.searchOverride =
+        (q) async => const [PlaceHit(name: '동네 헬스장', address: '동네 헬스장, 서울', lat: 37.5, lng: 127.0)];
+    addTearDown(() => PlaceSetupSheet.searchOverride = null);
+    final rooms = _FakeRooms();
+    await tester.pumpWidget(_wrap(RoomEntryScreen(rooms: rooms)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '다음'));
+    await tester.pumpAndSettle();
+    // 가벼운 기록 방식에서도 세부 설정에서 장소 인증을 켤 수 있다.
+    await tester.ensureVisible(find.byKey(const Key('mode-light')));
+    await tester.tap(find.byKey(const Key('mode-light')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('details')));
+    await tester.tap(find.byKey(const Key('details')));
+    await tester.pump();
+    expect(find.byKey(const Key('captureOnly')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('placeOnly')));
+    await tester.tap(find.byKey(const Key('placeOnly')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('placeSearch')), '헬스장');
+    await tester.tap(find.byKey(const Key('placeSearchGo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('동네 헬스장'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('300m'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '이 장소로 정하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('동네 헬스장 · 300m 안'), findsOneWidget);
+    expect(rooms.placeCalls, isEmpty);
+    await _next(tester);
+    expect(find.text('동네 헬스장 · 300m 안'), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '챌린지 만들기'));
+    await tester.tap(find.widgetWithText(FilledButton, '챌린지 만들기'));
+    await tester.pumpAndSettle();
+    expect(rooms.created, ['명재:light']);
+    expect(rooms.placeCalls, ['동네 헬스장 37.5,127.0 300']);
   });
 
   testWidgets('방 피드: 전후 카드는 막대를 밀어 비교하고, 걸린 시간과 변화량을 보여 준다', (tester) async {
