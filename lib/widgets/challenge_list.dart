@@ -24,12 +24,15 @@ int? roomDayNumber(RoomSummary s, DateTime now) {
 
 /// 내가 참여 중인 방과 그 방의 참가자, 내 인증.
 class JoinedRoom {
-  const JoinedRoom(this.id, this.summary, this.members, {this.mine = const []});
+  const JoinedRoom(this.id, this.summary, this.members, {this.mine = const [], this.mineLoaded = true});
 
   final String id;
   final RoomSummary summary;
   final List<RoomMember> members;
   final List<MyCheckin> mine;
+
+  /// [mine]을 서버에서 제대로 받았는지. 못 받았으면 '인증 필요'로 단정하지 않는다.
+  final bool mineLoaded;
 
   RoomStatus statusAt(DateTime now) => summary.statusAt(now);
 
@@ -246,6 +249,7 @@ class ChallengeRow extends StatelessWidget {
     };
 
     final (String badge, Color fg, Color bg) = switch (status) {
+      RoomStatus.active when !room.mineLoaded => ('확인 못 함', JdColors.subtle, JdColors.paperDeep),
       RoomStatus.active when room.doneToday(now) => ('인증 완료', Colors.white, JdColors.leaf),
       RoomStatus.active => ('인증 필요', Colors.white, JdColors.together),
       RoomStatus.recruiting => ('모집 중', JdColors.togetherText, JdColors.togetherChip),

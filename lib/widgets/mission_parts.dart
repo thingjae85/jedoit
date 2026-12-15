@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../models/mission.dart';
@@ -7,6 +5,7 @@ import '../models/mission_record.dart';
 import '../services/location.dart';
 import '../theme.dart';
 import 'pixel_ui.dart';
+import 'stored_photo.dart';
 
 /// 갈래 이름표: 색 칸 + 이름. 특별 미션이면 별이 붙는다.
 class CategoryBadge extends StatelessWidget {
@@ -214,7 +213,7 @@ class PhotoSlot extends StatelessWidget {
                 ? Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.memory(base64Decode(p), fit: BoxFit.cover, gaplessPlayback: true),
+                      StoredPhoto(p, fit: BoxFit.cover, gaplessPlayback: true),
                       Positioned(
                         right: 4,
                         top: 4,

@@ -91,3 +91,6 @@ List<double>? _cells(Uint8List jpeg) {
   }
   return out;
 }
+
+/// [changePercent]를 isolate에서 돌릴 때 쓰는 한 덩어리 입력.
+int? changePercentOf((Uint8List, Uint8List) pair) => changePercent(pair.$1, pair.$2);

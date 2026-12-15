@@ -7,6 +7,8 @@ import '../services/chat_service.dart';
 import '../services/room_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
+import '../utils/on_screen.dart';
+import '../utils/single_flight.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/room_feed.dart';
 
@@ -23,6 +25,7 @@ class ChatScreen extends StatefulWidget {
     this.members = const [],
     this.poll = const Duration(seconds: 5),
     this.embedded = false,
+    this.active = true,
   });
 
   final ChatService chat;
@@ -41,11 +44,15 @@ class ChatScreen extends StatefulWidget {
   /// 방 화면의 채팅 탭 안에 넣을 때: 제목줄 없이 대화와 입력창만 그린다.
   final bool embedded;
 
+  /// 지금 이 대화를 보고 있는지. 방 화면의 다른 탭에 있으면 false라서
+  /// 주기 확인과 실시간 소식에 따른 조회를 쉬고, 다시 true가 되면 그동안 놓친 것을 바로 받는다.
+  final bool active;
+
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _messages = <ChatMessage>[];
 
   /// 보내는 중인 내 메시지. 서버 답을 기다리지 않고 바로 말풍선으로 보여 주고,
@@ -69,29 +76,101 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _fetching = false;
   bool _fetchAgain = false;
 
+  /// 실시간 연결이 살아 있는지. 살아 있으면 주기 확인은 [kLiveSafetyEvery]번에 한 번만 한다.
+  bool _live = false;
+  int _tick = 0;
+
+  /// 안 보이는 동안 주기 확인을 건너뛰었으면, 다시 보일 때 바로 한 번 확인한다.
+  bool _missed = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fetch();
     try {
-      _unlisten = widget.chat.listen(widget.roomId, _fetch, onCheckin: _fetchFeed, onReaction: _fetchReactions);
+      _unlisten = widget.chat.listen(widget.roomId, () => _whenActive(_fetch),
+          onCheckin: () => _whenActive(_fetchFeed),
+          onReaction: () => _whenActive(_fetchReactions),
+          onStatus: _onLive);
     } catch (_) {
       // 실시간 연결이 안 되면 주기 확인만으로 받는다.
     }
     final every = widget.poll;
-    if (every != null) {
-      _timer = Timer.periodic(every, (_) {
-        _fetch();
-        _fetchFeed();
-        _fetchReactions();
-      });
-    }
+    if (every != null) _timer = Timer.periodic(every, (_) => _poll());
     _fetchFeed();
     _fetchReactions();
   }
 
+  /// 보고 있을 때만 바로 받는다. 안 보고 있으면 표시만 해 두고, 다시 볼 때 한꺼번에 받는다.
+  void _whenActive(Future<void> Function() fetch) {
+    if (_active) {
+      fetch();
+    } else {
+      _missed = true;
+    }
+  }
+
+  bool get _active => mounted && widget.active && isOnScreen(context);
+
+  @override
+  void didUpdateWidget(ChatScreen old) {
+    super.didUpdateWidget(old);
+    if (!old.active && widget.active && _missed) {
+      _missed = false;
+      // 그리기가 끝난 뒤 받는다(이 탭으로 막 넘어오는 중).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fetchAll();
+      });
+    }
+  }
+
+  void _onLive(bool live) {
+    final reconnected = live && !_live;
+    _live = live;
+    // 끊겼다가 다시 이어지면 그 사이에 온 것을 바로 받는다.
+    if (reconnected && _tick > 0) _whenActive(() async => _fetchAll());
+  }
+
+  void _fetchAll() {
+    _fetch();
+    _fetchFeed();
+    _fetchReactions();
+  }
+
+  void _poll() {
+    if (!mounted) return;
+    if (!_active) {
+      _missed = true;
+      return;
+    }
+    _tick++;
+    if (_live && _tick % kLiveSafetyEvery != 0) return;
+    _fetchAll();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_missed && _active) {
+      _missed = false;
+      _fetchAll();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _missed && _active) {
+      _missed = false;
+      _fetchAll();
+    }
+  }
+
+  late final _fetchReactions = SingleFlight(_loadReactions);
+  late final _fetchFeed = SingleFlight(_loadFeed);
+
   /// 메시지 반응. 못 불러와도 대화는 그대로 쓸 수 있다.
-  Future<void> _fetchReactions() async {
+  Future<void> _loadReactions() async {
     try {
       final r = await widget.chat.reactions(widget.roomId);
       if (mounted) setState(() => _reactions = r);
@@ -174,7 +253,7 @@ class _ChatScreenState extends State<ChatScreen> {
       [for (final m in _messages) if (m.replyCheckin?.key == item.key) m];
 
   /// 참가자 인증 목록. 못 불러와도 대화는 그대로 쓸 수 있다.
-  Future<void> _fetchFeed() async {
+  Future<void> _loadFeed() async {
     final rooms = widget.rooms;
     if (rooms == null) return;
     try {
@@ -263,6 +342,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _unlisten?.call();
     _input.dispose();

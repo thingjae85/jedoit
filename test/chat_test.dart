@@ -82,7 +82,7 @@ class _FakeChat implements ChatService {
 
   @override
   void Function() listen(String roomId, void Function() onNew,
-      {void Function()? onCheckin, void Function()? onReaction}) {
+      {void Function()? onCheckin, void Function()? onReaction, void Function(bool live)? onStatus}) {
     this.onNew = onNew;
     return () => unlistened = true;
   }

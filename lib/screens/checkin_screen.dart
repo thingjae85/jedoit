@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../utils/before_after.dart';
 import '../utils/photo.dart';
 import '../utils/video.dart';
+import '../utils/heavy.dart';
 import 'align_screen.dart';
 import 'video_trim_screen.dart';
 
@@ -219,9 +220,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
       if (aligned != null) photo = aligned;
     }
     final before = _beforeBytes;
+    // 변화량 계산(사진 두 장 풀기)은 화면 밖에서 하고, 끝나면 사진과 함께 넣는다.
+    final change = before == null ? null : await runHeavy(changePercentOf, (before, photo));
+    if (!mounted) return;
     setState(() {
       _photo = photo;
-      _change = before == null ? null : changePercent(before, photo);
+      _change = change;
     });
   }
 
@@ -252,7 +256,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     try {
       final file = await (camera ? (widget.camera ?? _takePhoto) : (widget.picker ?? _pickImage))();
       if (file == null) return;
-      final prepared = prepareCheckinPhoto(file.bytes);
+      final prepared = await runHeavy(prepareCheckinPhoto, file.bytes);
       if (!mounted) return;
       setState(() {
         if (before) {

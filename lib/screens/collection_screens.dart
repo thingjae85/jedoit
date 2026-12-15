@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../models/mission.dart';
@@ -7,6 +5,7 @@ import '../models/mission_record.dart';
 import '../theme.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
+import '../widgets/stored_photo.dart';
 import 'records_screen.dart' show showRecordDetail;
 
 /// 사진을 남긴 기록만 모은 앨범.
@@ -42,7 +41,7 @@ class PhotoAlbumScreen extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.memory(base64Decode(r.photo!), fit: BoxFit.cover, gaplessPlayback: true),
+                        StoredPhoto(r.photo!, fit: BoxFit.cover, gaplessPlayback: true),
                         Positioned(
                           left: 0,
                           right: 0,
@@ -169,7 +168,7 @@ class _ColorCell extends StatelessWidget {
                 shape: PixelBorder(step: 2, steps: 1, side: BorderSide(color: color.color.computeLuminance() > 0.8 ? JdColors.seamDark : color.color, width: 2)),
               ),
               child: r != null && r.hasPhoto
-                  ? Image.memory(base64Decode(r.photo!), fit: BoxFit.cover, width: double.infinity)
+                  ? StoredPhoto(r.photo!, fit: BoxFit.cover, width: double.infinity)
                   : r == null
                       ? Icon(Icons.help_outline_rounded, color: JdColors.faint)
                       : null,

@@ -639,13 +639,25 @@ class _NetImage extends StatelessWidget {
   const _NetImage(this.url);
   final String url;
 
+  /// 칸을 꽉 채우는(cover) 사진이 가로로 아주 긴 사진이어도 흐려지지 않을 만큼의 여유.
+  static const _coverSlack = 2.5;
+
   @override
-  Widget build(BuildContext context) => Image.network(
-        url,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => ColoredBox(
-          color: JdColors.empty,
-          child: Center(child: Icon(Icons.broken_image_outlined, color: JdColors.faint)),
-        ),
-      );
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        // 사진은 보이는 칸 크기에 맞게 줄여서 푼다. 작은 칸(오늘 모아보기, 같이 했어요)에
+        // 1280px 원본을 통째로 풀지 않아 메모리와 푸는 시간이 준다. 원본보다 키우지는 않는다.
+        final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+        final w = box.hasBoundedWidth ? box.maxWidth : double.infinity;
+        final h = box.hasBoundedHeight ? box.maxHeight : double.infinity;
+        final need = [w, h * _coverSlack].where((v) => v.isFinite).fold<double>(0, (a, b) => a > b ? a : b);
+        final cacheWidth = need > 0 ? (need * dpr).ceil() : null;
+        return Image(
+          image: ResizeImage.resizeIfNeeded(cacheWidth, null, NetworkImage(url)),
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => ColoredBox(
+            color: JdColors.empty,
+            child: Center(child: Icon(Icons.broken_image_outlined, color: JdColors.faint)),
+          ),
+        );
+      });
 }
