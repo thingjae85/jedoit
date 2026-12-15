@@ -342,7 +342,7 @@ class TogetherInviteCard extends StatelessWidget {
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: JdColors.together),
                   onPressed: busy ? null : () => onAnswer(true),
-                  child: const Text('같이 했어요 수락'),
+                  child: const Text('함께한 활동 인증하기'),
                 ),
               ),
             ],

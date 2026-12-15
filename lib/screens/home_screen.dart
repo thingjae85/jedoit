@@ -957,7 +957,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 selectedIcon: Icon(Icons.calendar_today_rounded),
                 label: '기록'),
             NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: '마이'),
+                icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: '내 정보'),
           ],
         ),
       ),
@@ -2108,9 +2108,9 @@ class _TodayMissionsState extends State<_TodayMissions> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('오늘 컨디션', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: JdColors.ink)),
+              Text('오늘의 기분', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: JdColors.ink)),
               const SizedBox(height: 4),
-              Text('고르면 컨디션에 맞는 미션을 추천해요',
+              Text('고르면 기분에 맞는 미션을 추천해요',
                   style: TextStyle(fontSize: 13, color: JdColors.subtle)),
               const SizedBox(height: 14),
               _ConditionPicker(
@@ -2166,7 +2166,7 @@ class _TodayMissionsState extends State<_TodayMissions> {
                     color: c == null ? JdColors.cream : JdColors.soloTint,
                     shape: c == null ? JdShapes.chip : JdShapes.chipOn,
                   ),
-                  child: Text(c == null ? '컨디션' : '${c.emoji} ${c.label}',
+                  child: Text(c == null ? '오늘의 기분' : '${c.emoji} ${c.label}',
                       style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -2219,7 +2219,7 @@ class _TodayMissionsState extends State<_TodayMissions> {
               TextButton.icon(
                 onPressed: widget.onAdd,
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: Text('미션 더하기 ${plan.slots.length}/$kMaxActiveMissions'),
+                label: const Text('미션 추가하기'),
               ),
             const Spacer(),
             if (hidden > 0)
@@ -2305,7 +2305,7 @@ class _MyPage extends StatelessWidget {
       appBar: AppBar(
           toolbarHeight: 64,
           titleTextStyle: jdTabTitle,
-          title: const Text('마이'),
+          title: const Text('내 정보'),
           backgroundColor: JdColors.ocean ? Colors.transparent : null),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),

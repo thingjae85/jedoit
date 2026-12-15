@@ -636,7 +636,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           pickLabel: _beforePhoto == null ? '전 사진 고르기' : '다른 사진 고르기',
         ),
         const SizedBox(height: 12),
-        _noteField(_beforeNote, '전 한 줄 (선택)', hint: '예: 서랍이 터지기 직전'),
+        _noteField(_beforeNote, '시작 전 메모 (선택)', hint: '예: 서랍이 터지기 직전'),
         _notice(),
         const SizedBox(height: 8),
         FilledButton(
@@ -680,7 +680,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         onPressed: _busy ? null : () => setState(() => _savedBefore = null),
         child: Text('전 사진 다시 올리기', style: TextStyle(color: JdColors.subtle)),
       ),
-      _noteField(_note, '후 한 줄 (선택)', hint: '예: 서랍이 닫혀요!'),
+      _noteField(_note, '완료 후 메모 (선택)', hint: '예: 서랍이 닫혀요!'),
       _doneCheck(),
       _submitButton('인증 저장'),
     ];

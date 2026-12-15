@@ -488,14 +488,14 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                 );
             return JdDialog(
               title: '언제부터 시작할까요?',
-              message: '${_members.length == 1 ? '혼자서' : '지금 참가한 ${_members.length}명이'} $days일 동안 진행해요. 확정 후에는 새로 참가할 수 없어요.'
+              message: '${_members.length == 1 ? '혼자서' : '지금 참가한 ${_members.length}명이'} $days일 동안 진행해요. 시작하면 새로 참가할 수 없어요.'
                   '${late ? ' 저녁이라 내일부터를 추천해요.' : ''}',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [option(false), const SizedBox(height: 8), option(true)],
               ),
               actions: JdDialogButtons(
-                confirmLabel: '시작 확정',
+                confirmLabel: '시작하기',
                 confirmKey: const Key('startConfirm'),
                 cancelResult: null,
                 onConfirm: () => Navigator.of(ctx).pop(pick),
@@ -566,7 +566,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('오늘 인증했어요. 함께 진행도가 올라갔어요')),
+          const SnackBar(content: Text('오늘 인증했어요. 우리의 진행도가 올라갔어요')),
         );
       }
     }
@@ -921,7 +921,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: JdColors.together),
               onPressed: _busy || _members.isEmpty ? null : _confirmStart,
-              child: Text(_members.length == 1 ? '혼자 시작 확정' : '이 인원으로 시작 확정'),
+              child: Text(_members.length == 1 ? '혼자 시작하기' : '함께 시작하기'),
             ),
         ],
         // 장소를 정했으면 모두에게 보이고, 아직이면 모집 중에만 방장에게 권한다(그 뒤로는 더보기 메뉴에서).
@@ -932,7 +932,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
           const SizedBox(height: 4),
           Row(
             children: [
-              const Text('방 피드', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              const Text('함께한 순간', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -1343,7 +1343,7 @@ class _ProgressCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('함께 진행도',
+                Text('우리의 진행도',
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

@@ -208,7 +208,7 @@ void main() {
 
     await tester.tap(find.text('물 한 잔 마시기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('했어요'));
+    await tester.tap(find.text('미션 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('resultDone'))); // 완료 결과 화면
     await tester.pumpAndSettle();
@@ -219,7 +219,7 @@ void main() {
     expect(drafts.pendingDrafts(), hasLength(1));
     expect(account.uploaded, isEmpty);
 
-    await tester.tap(find.text('마이'));
+    await tester.tap(find.text('내 정보'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Google로 로그인'));
     await tester.pumpAndSettle();
@@ -237,7 +237,7 @@ void main() {
     await account.signInWithGoogle();
     await tester.pumpWidget(JeoduitApp(account: account));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('마이'));
+    await tester.tap(find.text('내 정보'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('계정'));

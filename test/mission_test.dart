@@ -259,7 +259,7 @@ void main() {
 
       // 두 개를 더하면 5개가 되고 더하기 줄이 사라진다.
       for (var i = 0; i < 2; i++) {
-        await tester.tap(find.textContaining('미션 더하기'));
+        await tester.tap(find.textContaining('미션 추가하기'));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('pickerTab-특별')));
         await tester.pumpAndSettle();
@@ -269,7 +269,7 @@ void main() {
       }
       final full = (await MissionStore().loadPlan())!;
       expect(full.slots.length, kMaxActiveMissions);
-      expect(find.textContaining('미션 더하기'), findsNothing);
+      expect(find.textContaining('미션 추가하기'), findsNothing);
 
       // 4개째부터는 '전체 보기' 판에서 보인다.
       await tester.tap(find.byKey(const Key('allMissions')));
@@ -277,7 +277,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('remove-letter')));
       await tester.pumpAndSettle();
       expect((await MissionStore().loadPlan())!.slots.length, 4);
-      expect(find.textContaining('미션 더하기'), findsOneWidget);
+      expect(find.textContaining('미션 추가하기'), findsOneWidget);
     });
 
     testWidgets('이미 한 미션은 바꿀 수 없고 다시 열면 기록을 보여 준다 (보상은 한 번)', (tester) async {
@@ -288,7 +288,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('물 한 잔 마시기'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+      await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('resultDone')));
       await tester.pumpAndSettle();
@@ -302,7 +302,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('물 한 잔 마시기'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(FilledButton, '했어요'), findsNothing);
+      expect(find.widgetWithText(FilledButton, '미션 완료'), findsNothing);
       // 홈에서는 남긴 기록이 아래 판으로 열린다. 바깥을 눌러 닫는다.
       expect(find.byType(BottomSheet), findsOneWidget);
       await tester.tapAt(const Offset(5, 5));

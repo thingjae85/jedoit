@@ -605,9 +605,9 @@ class _ChallengeTile extends StatelessWidget {
       RoomStatus.recruiting => '친구 모집 중',
       RoomStatus.scheduled => '시작 예정',
       RoomStatus.active => '진행 중',
-      RoomStatus.finished => c.goalReachedAt != null ? '목표 달성' : '끝남',
+      RoomStatus.finished => c.goalReachedAt != null ? '목표 달성' : '종료',
       RoomStatus.cancelled => '취소됨',
-      RoomStatus.expired => '모집 끝남',
+      RoomStatus.expired => '모집 종료',
     };
     final period = c.startsAt == null || c.endsAt == null
         ? '${c.memberCount}명'

@@ -249,12 +249,12 @@ class ChallengeRow extends StatelessWidget {
     };
 
     final (String badge, Color fg, Color bg) = switch (status) {
-      RoomStatus.active when !room.mineLoaded => ('확인 못 함', JdColors.subtle, JdColors.paperDeep),
+      RoomStatus.active when !room.mineLoaded => ('확인 실패', JdColors.subtle, JdColors.paperDeep),
       RoomStatus.active when room.doneToday(now) => ('인증 완료', Colors.white, JdColors.leaf),
       RoomStatus.active => ('인증 필요', Colors.white, JdColors.together),
       RoomStatus.recruiting => ('모집 중', JdColors.togetherText, JdColors.togetherChip),
       RoomStatus.scheduled => ('시작 예정', JdColors.woodText, JdColors.paperDeep),
-      RoomStatus.finished => ('끝남', JdColors.subtle, JdColors.paperDeep),
+      RoomStatus.finished => ('종료', JdColors.subtle, JdColors.paperDeep),
       _ => ('닫힘', JdColors.subtle, JdColors.paperDeep),
     };
 
