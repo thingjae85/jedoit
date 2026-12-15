@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../services/profile_photos.dart';
 import '../theme.dart';
 import '../utils/photo.dart';
+import '../utils/heavy.dart';
 import 'jd_widgets.dart';
 
 /// 프로필 사진으로 쓸 사진 한 장을 고른다. 고르지 않으면 null. 테스트에서 바꿔 끼운다.
@@ -19,7 +20,7 @@ Future<Uint8List?> _pickSmall(BuildContext context) async {
   final picked = await pickProfilePhoto();
   if (picked == null) return null;
   try {
-    return prepareProfilePhoto(picked);
+    return await runHeavy(prepareProfilePhoto, picked);
   } on PhotoException catch (e) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     return null;

@@ -20,6 +20,7 @@ import '../utils/walk_meter.dart';
 import '../widgets/mission_parts.dart';
 import '../widgets/pixel_ui.dart';
 import '../widgets/stored_photo.dart';
+import '../utils/heavy.dart';
 
 /// 사진 한 장을 고른다. 고르지 않으면 null. 테스트에서 바꿔 끼운다.
 typedef PhotoPicker = Future<Uint8List?> Function();
@@ -270,7 +271,7 @@ class _MissionScreenState extends State<MissionScreen> {
     try {
       final bytes = await picker();
       if (bytes == null || !mounted) return null;
-      return makeKeepsakePhoto(bytes);
+      return await runHeavy(makeKeepsakePhoto, bytes);
     } on PhotoException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
@@ -308,14 +309,22 @@ class _MissionScreenState extends State<MissionScreen> {
     if (s != null) await _saveSession(s.withBefore(null));
   }
 
+  /// 진행 중인 변화량 계산. 저장할 때 끝나기를 기다려 값이 빠지지 않게 한다.
+  Future<void>? _comparing;
+
   void _compare() {
     if (proof != ProofType.beforeAfter || _before == null || _photo == null) {
       _change = null;
       return;
     }
-    try {
-      setState(() => _change = changePercent(base64Decode(_before!), base64Decode(_photo!)));
-    } catch (_) {}
+    final before = _before!, photo = _photo!;
+    // 사진 두 장을 풀어 비교하는 일은 화면 밖에서 한다.
+    _comparing = () async {
+      try {
+        final change = await runHeavy(changePercentOf, (base64Decode(before), base64Decode(photo)));
+        if (mounted && _before == before && _photo == photo) setState(() => _change = change);
+      } catch (_) {}
+    }();
   }
 
   Future<void> _reroll() async {
@@ -365,6 +374,7 @@ class _MissionScreenState extends State<MissionScreen> {
       return;
     }
     setState(() => _saving = true);
+    await _comparing;
     final now = widget.clock();
     final data = <String, dynamic>{};
     var memo = _memo.text.trim();

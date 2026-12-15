@@ -118,8 +118,33 @@ abstract class ChatService {
 
   /// 새 메시지가 생기면 [onNew]를, 참가자 인증이 생기거나 바뀌면 [onCheckin]을,
   /// 메시지 반응이 바뀌면 [onReaction]을 부른다. 돌려준 함수를 부르면 구독을 끝낸다.
+  /// [onStatus]는 실시간 연결이 살아 있는지(true) 끊겼는지(false)를 알려 준다.
+  /// 살아 있는 동안은 주기 확인을 드물게 해도 된다.
   void Function() listen(String roomId, void Function() onNew,
-      {void Function()? onCheckin, void Function()? onReaction});
+      {void Function()? onCheckin, void Function()? onReaction, void Function(bool live)? onStatus});
+}
+
+/// 한 방의 실시간 연결 하나를 여러 화면(방 화면, 단톡방)이 함께 쓴다.
+/// 같은 이름의 연결을 두 번 열면 서버가 앞의 것을 닫으므로 하나만 둔다.
+class _RoomLive {
+  _RoomLive(this.channel);
+  final RealtimeChannel channel;
+  final listeners = <_LiveListener>[];
+  bool live = false;
+
+  void each(void Function(_LiveListener l) f) {
+    for (final l in listeners.toList()) {
+      f(l);
+    }
+  }
+}
+
+class _LiveListener {
+  _LiveListener(this.onNew, this.onCheckin, this.onReaction, this.onStatus);
+  final void Function() onNew;
+  final void Function()? onCheckin;
+  final void Function()? onReaction;
+  final void Function(bool live)? onStatus;
 }
 
 class SupabaseChatService implements ChatService {
@@ -166,38 +191,61 @@ class SupabaseChatService implements ChatService {
       await _db.rpc('toggle_message_reaction', params: {'r': roomId, 'm': messageId, 'emoji': emoji.serverName})
           as bool;
 
+  static final _rooms = <String, _RoomLive>{};
+
   @override
   void Function() listen(String roomId, void Function() onNew,
-      {void Function()? onCheckin, void Function()? onReaction}) {
+      {void Function()? onCheckin, void Function()? onReaction, void Function(bool live)? onStatus}) {
+    final listener = _LiveListener(onNew, onCheckin, onReaction, onStatus);
+    final room = _rooms[roomId] ?? _open(roomId);
+    room.listeners.add(listener);
+    if (room.live) onStatus?.call(true);
+    var closed = false;
+    return () {
+      if (closed) return;
+      closed = true;
+      room.listeners.remove(listener);
+      if (room.listeners.isEmpty && identical(_rooms[roomId], room)) {
+        _rooms.remove(roomId);
+        _db.removeChannel(room.channel);
+      }
+    };
+  }
+
+  _RoomLive _open(String roomId) {
     final filter = PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'room_id', value: roomId);
-    var channel = _db.channel('room-chat-$roomId').onPostgresChanges(
+    late final _RoomLive room;
+    final channel = _db
+        .channel('room-chat-$roomId')
+        .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'room_messages',
           filter: filter,
-          callback: (_) => onNew(),
+          callback: (_) => room.each((l) => l.onNew()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'checkin_slots',
+          filter: filter,
+          callback: (_) => room.each((l) => l.onCheckin?.call()),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'room_message_reactions',
+          filter: filter,
+          callback: (_) => room.each((l) => l.onReaction?.call()),
         );
-    if (onCheckin != null) {
-      channel = channel.onPostgresChanges(
-        event: PostgresChangeEvent.all,
-        schema: 'public',
-        table: 'checkin_slots',
-        filter: filter,
-        callback: (_) => onCheckin(),
-      );
-    }
-    if (onReaction != null) {
-      channel = channel.onPostgresChanges(
-        event: PostgresChangeEvent.all,
-        schema: 'public',
-        table: 'room_message_reactions',
-        filter: filter,
-        callback: (_) => onReaction(),
-      );
-    }
-    channel.subscribe();
-    return () {
-      _db.removeChannel(channel);
-    };
+    room = _RoomLive(channel);
+    _rooms[roomId] = room;
+    channel.subscribe((status, _) {
+      final live = status == RealtimeSubscribeStatus.subscribed;
+      if (live == room.live) return;
+      room.live = live;
+      room.each((l) => l.onStatus?.call(live));
+    });
+    return room;
   }
 }

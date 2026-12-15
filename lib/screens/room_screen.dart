@@ -13,6 +13,8 @@ import '../services/profile_photos.dart';
 import '../services/room_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
+import '../utils/on_screen.dart';
+import '../utils/single_flight.dart';
 import '../widgets/challenge_list.dart';
 import '../widgets/jd_widgets.dart';
 import '../widgets/pixel_ui.dart';
@@ -53,9 +55,14 @@ class RoomScreen extends StatefulWidget {
     this.now = DateTime.now,
     this.autoRefresh = const Duration(seconds: 5),
     this.chat,
+    this.cached,
   });
 
   final RoomService rooms;
+
+  /// 챌린지 목록에서 이미 받아 둔 이 방 정보. 있으면 서버 답을 기다리지 않고 바로 보여 주고,
+  /// 그동안 최신 정보를 받아 바꿔 넣는다.
+  final JoinedRoom? cached;
 
   /// 단톡방. 비워 두면 단톡방을 열 때 Supabase로 만든다.
   final ChatService? chat;
@@ -69,7 +76,7 @@ class RoomScreen extends StatefulWidget {
   State<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateMixin {
+class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   RoomSummary? _summary;
   List<RoomMember> _members = [];
   List<MyCheckin> _mine = [];
@@ -80,40 +87,105 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   Timer? _timer;
   bool _refreshing = false;
 
+  /// 피드·내 인증을 한 번이라도 받았는지. 받기 전에는 "아직 인증이 없어요" 대신 불러오는 중을 보여 준다.
+  bool _feedLoaded = false;
+  bool _mineLoaded = false;
+
+  /// 실시간 연결(새 인증·메시지)이 살아 있는지. 살아 있으면 5초마다는 가볍게(방 요약·참가자·피드만) 확인하고,
+  /// 나머지는 실시간 소식이 오거나 [kLiveSafetyEvery]번에 한 번 확인한다.
+  bool _live = false;
+  int _tick = 0;
+  void Function()? _unlisten;
+
+  /// 안 보이는 동안 건너뛴 확인이 있으면 다시 보일 때 바로 한 번 확인한다.
+  bool _missed = false;
+
   /// 단톡방에서 아직 안 읽은 친구 메시지 수. 이 기기에서 마지막으로 본 메시지 번호 뒤부터 센다.
   int _unread = 0;
   int? _seenChatId;
 
-  ChatService get _chat => widget.chat ?? SupabaseChatService();
+  late final ChatService _chat = widget.chat ?? SupabaseChatService();
   String get _seenKey => 'jeoduit.chatSeen.${widget.roomId}';
+
+  late final _fullLoad = SingleFlight(() => _fetch(full: true));
+  late final _lightLoad = SingleFlight(() => _fetch(full: false));
+  late final _countUnread = SingleFlight(_loadUnread);
 
   @override
   void initState() {
     super.initState();
+    final cached = widget.cached;
+    if (cached != null) {
+      _summary = cached.summary;
+      _members = cached.members;
+      _mine = cached.mine;
+      // 목록은 모집 중이 아닐 때만 내 인증을 받아 둔다.
+      _mineLoaded = cached.summary.status != RoomStatus.recruiting;
+    }
+    WidgetsBinding.instance.addObserver(this);
     _load().then((_) => _checkUnread());
+    try {
+      _unlisten = _chat.listen(widget.roomId, _checkUnread,
+          onCheckin: () => _autoRefresh(full: true), onStatus: (live) => _live = live);
+    } catch (_) {
+      // 실시간 연결이 안 되면 주기 확인만으로 받는다.
+    }
     final every = widget.autoRefresh;
-    if (every != null) _timer = Timer.periodic(every, (_) => _autoRefresh());
+    if (every != null) _timer = Timer.periodic(every, (_) => _poll());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _unlisten?.call();
     _tabs.dispose();
     super.dispose();
   }
 
+  /// 방 정보 전체를 다시 받는다. 이미 받는 중이면 새로 보내지 않고, 끝난 뒤 한 번 더 받는다.
+  Future<void> _load() => _fullLoad();
+
+  void _poll() {
+    if (!mounted) return;
+    if (!isOnScreen(context)) {
+      _missed = true;
+      return;
+    }
+    _tick++;
+    _autoRefresh(full: !_live || _tick % kLiveSafetyEvery == 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _catchUp();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _catchUp();
+  }
+
+  void _catchUp() {
+    if (!_missed || !mounted || !isOnScreen(context)) return;
+    _missed = false;
+    _autoRefresh(full: true);
+  }
+
   /// 친구가 들어오거나 인증하면 새로고침 없이 화면에 나타나고, 알림을 띄운다.
   /// 단톡방의 안 읽은 메시지 수도 이때 다시 센다.
-  Future<void> _autoRefresh() async {
+  Future<void> _autoRefresh({bool full = true}) async {
     final s = _summary;
-    if (_refreshing || _busy || s == null) return;
+    // 피드를 처음 받기 전에는 비교할 것이 없어 알림을 띄우지 않는다.
+    if (_refreshing || _busy || s == null || !_feedLoaded) return;
     final status = s.statusAt(widget.now());
     if (status != RoomStatus.active && status != RoomStatus.recruiting && status != RoomStatus.scheduled) return;
     _refreshing = true;
     try {
       final beforeFeed = {for (final f in _feed) f.key};
       final beforeMembers = {for (final m in _members) m.displayName};
-      await _load();
+      await (full ? _fullLoad() : _lightLoad());
       if (!mounted) return;
       final joined = _members.where((m) => !m.isMe && !beforeMembers.contains(m.displayName)).toList();
       final fresh = _feed.where((f) => !f.isMe && !beforeFeed.contains(f.key)).toList();
@@ -127,14 +199,17 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(message)));
       }
-      await _checkUnread();
+      // 실시간으로 새 메시지 소식을 받는 동안은 그때 센다.
+      if (full) await _checkUnread();
     } finally {
       _refreshing = false;
     }
   }
 
+  Future<void> _checkUnread() => _countUnread();
+
   /// 마지막으로 본 뒤 친구가 보낸 메시지 수를 센다. 못 세면 그대로 둔다.
-  Future<void> _checkUnread() async {
+  Future<void> _loadUnread() async {
     if (!_chatOpen(_summary) || _tabs.index == _chatTab) return;
     try {
       if (_seenChatId == null) {
@@ -205,51 +280,77 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
     if (mounted) setState(() => _place = place);
   }
 
-  Future<void> _load() async {
-    try {
-      // 서로 기다릴 필요가 없는 것은 한꺼번에 부른다. 서버가 멀어 하나씩 부르면 그만큼 늦어진다.
-      Future<T> orKeep<T>(Future<T> Function() load, T fallback) async {
-        try {
-          return await load();
-        } catch (_) {
-          return fallback;
-        }
+  /// 서버에서 방 정보를 받는다. 서로 기다릴 필요가 없는 요청은 한꺼번에 보내고(서버가 멀어
+  /// 하나씩 보내면 그만큼 늦어진다), 방 요약·참가자가 오면 먼저 보여 준 뒤 나머지를 채운다.
+  /// [full]이 false면 자주 바뀌는 방 요약·참가자·피드만 받는다.
+  Future<void> _fetch({required bool full}) async {
+    // 실패해도 그 칸만 비우거나 전 값을 쓴다.
+    Future<T> orKeep<T>(Future<T> Function() load, T fallback) async {
+      try {
+        return await load();
+      } catch (_) {
+        return fallback;
       }
+    }
 
-      final roundF = orKeep(() => widget.rooms.round(widget.roomId), _round);
-      final placeF = orKeep(() => widget.rooms.place(widget.roomId), _place);
-      final s = await widget.rooms.summary(widget.roomId);
-      final membersF = widget.rooms.members(widget.roomId);
-      // 내 인증 목록을 못 불러와도 방 화면은 보여 준다.
-      final started = s.status != RoomStatus.recruiting;
-      final mineF = started ? orKeep(() => widget.rooms.myCheckins(widget.roomId), <MyCheckin>[]) : null;
-      final feedF = started ? orKeep(() => widget.rooms.feed(widget.roomId), <FeedItem>[]) : null;
-      final invitesF = s.status == RoomStatus.active || s.status == RoomStatus.scheduled
-          ? orKeep(() => widget.rooms.togetherInvites(widget.roomId), <TogetherInvite>[])
-          : null;
-      // 참가자 목록 말고는 실패해도 그 칸만 비우거나 전 값을 쓴다.
-      final m = await membersF;
-      // 새로 들어온 친구나 바뀐 사진이 있으면 프로필 사진도 다시 불러온다.
-      ProfilePhotos.instance?.ensure(widget.roomId);
-      final mine = mineF == null ? <MyCheckin>[] : await mineF;
-      final feed = feedF == null ? <FeedItem>[] : await feedF;
-      final round = await roundF;
-      final place = await placeF;
-      final invites = invitesF == null ? <TogetherInvite>[] : await invitesF;
-      if (!mounted) return;
+    bool needsChecks(RoomStatus s) => s != RoomStatus.recruiting;
+    bool needsInvites(RoomStatus s) => s == RoomStatus.active || s == RoomStatus.scheduled;
+    final id = widget.roomId;
+    final known = _summary?.status;
+    final summaryF = widget.rooms.summary(id);
+    final membersF = widget.rooms.members(id);
+    final roundF = full ? orKeep(() => widget.rooms.round(id), _round) : null;
+    final placeF = full ? orKeep(() => widget.rooms.place(id), _place) : null;
+    // 방 상태를 이미 알면 피드·내 인증도 기다리지 않고 함께 보낸다.
+    var feedF = known != null && needsChecks(known) ? orKeep(() => widget.rooms.feed(id), _feed) : null;
+    var mineF = full && known != null && needsChecks(known) ? orKeep(() => widget.rooms.myCheckins(id), _mine) : null;
+    var invitesF =
+        full && known != null && needsInvites(known) ? orKeep(() => widget.rooms.togetherInvites(id), _invites) : null;
+
+    final RoomSummary s;
+    final List<RoomMember> m;
+    try {
+      (s, m) = await (summaryF, membersF).wait;
+    } catch (_) {
+      if (mounted && _summary == null) setState(() => _loadFailed = true);
+      return;
+    }
+    if (needsChecks(s.status)) {
+      feedF ??= orKeep(() => widget.rooms.feed(id), _feed);
+      if (full) mineF ??= orKeep(() => widget.rooms.myCheckins(id), _mine);
+    }
+    if (full && needsInvites(s.status)) invitesF ??= orKeep(() => widget.rooms.togetherInvites(id), _invites);
+    // 새로 들어온 친구나 바뀐 사진이 있으면 프로필 사진도 다시 불러온다.
+    ProfilePhotos.instance?.ensure(id);
+    if (!mounted) return;
+    final firstShow = _summary == null;
+    if (firstShow) {
+      // 방을 처음 여는 중이면 요약과 참가자부터 보여 준다.
       setState(() {
         _summary = s;
         _members = m;
-        _round = round;
-        _place = place;
-        _invites = invites;
-        _mine = mine;
-        _feed = feed;
         _loadFailed = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loadFailed = true);
     }
+    final checks = needsChecks(s.status);
+    final feed = checks ? await feedF! : <FeedItem>[];
+    final mine = !full ? _mine : (checks ? await mineF! : <MyCheckin>[]);
+    final round = roundF == null ? _round : await roundF;
+    final place = placeF == null ? _place : await placeF;
+    final invites = !full ? _invites : (needsInvites(s.status) ? await invitesF! : <TogetherInvite>[]);
+    if (!mounted) return;
+    setState(() {
+      _summary = s;
+      _members = m;
+      _round = round;
+      _place = place;
+      _invites = invites;
+      _mine = mine;
+      _feed = feed;
+      _feedLoaded = true;
+      if (full) _mineLoaded = true;
+      _loadFailed = false;
+    });
   }
 
   Future<void> _run(Future<void> Function() action, {String? done}) async {
@@ -512,7 +613,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                 ),
               ),
         bottomNavigationBar:
-            status == RoomStatus.active && _tabs.index == _feedTab ? _checkInBar() : null,
+            status == RoomStatus.active && _tabs.index == _feedTab && _mineLoaded ? _checkInBar() : null,
       ),
     );
   }
@@ -695,7 +796,13 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
           const SizedBox(height: 10),
           if (status == RoomStatus.active && _todayFeed().isNotEmpty)
             TodayCollage(items: _todayFeed(), memberCount: _members.length, avatarIndexOf: _avatarIndexOf),
-          if (_feed.isEmpty)
+          if (!_feedLoaded)
+            const Padding(
+              key: Key('feedLoading'),
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_feed.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
@@ -732,6 +839,12 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
 
   /// 기록 탭: 일차별 인증 현황(실제 인증 날짜 기준), 참가자별 누적 인증, 내 인증 관리.
   Widget _recordView(RoomSummary s, RoomStatus status) {
+    // 피드와 내 인증을 받기 전에는 0으로 보이지 않게 기다린다.
+    if (status != RoomStatus.recruiting && (!_feedLoaded || !_mineLoaded)) {
+      return ListView(children: const [
+        Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator())),
+      ]);
+    }
     final now = widget.now();
     final start = s.startsAt == null ? null : kstDay(s.startsAt!);
     final today = kstDay(now);

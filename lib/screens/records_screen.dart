@@ -26,6 +26,7 @@ class RecordsScreen extends StatefulWidget {
     this.onOpenChallenge,
     this.countLetters,
     this.onOpenLetters,
+    this.initialRecords,
   });
 
   final RecordRepository repository;
@@ -48,12 +49,15 @@ class RecordsScreen extends StatefulWidget {
   /// 편지함을 연다.
   final Future<void> Function()? onOpenLetters;
 
+  /// 이미 불러 둔 기록. 있으면 불러오는 화면 없이 바로 보여 주고, 저장소에서 다시 확인한다.
+  final List<MissionRecord>? initialRecords;
+
   @override
   State<RecordsScreen> createState() => _RecordsScreenState();
 }
 
 class _RecordsScreenState extends State<RecordsScreen> {
-  List<MissionRecord>? _records; // null이면 불러오는 중
+  late List<MissionRecord>? _records = widget.initialRecords; // null이면 불러오는 중
   bool _loadFailed = false;
   bool _deleting = false;
   late DateTime _selected = dayOf(widget.initialDay ?? DateTime.now());
@@ -76,6 +80,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
     try {
       final records = await widget.repository.loadAll();
       if (!mounted) return;
+      if (identical(records, _records) && !_loadFailed) return;
       setState(() {
         _records = records;
         _loadFailed = false;
@@ -85,22 +90,27 @@ class _RecordsScreenState extends State<RecordsScreen> {
     }
   }
 
-  /// 보관함 칸의 개수. 못 세면 숫자 없이 둔다.
+  /// 보관함 칸의 개수. 못 세면 숫자 없이 둔다. 두 개수는 따로 세어 먼저 온 것부터 보여 준다.
   Future<void> _loadCounts() async {
-    final challenges = widget.loadChallenges;
-    if (challenges != null) {
+    Future<void> challengesCount() async {
+      final challenges = widget.loadChallenges;
+      if (challenges == null) return;
       try {
         final n = (await challenges()).length;
         if (mounted) setState(() => _challengeCount = n);
       } catch (_) {}
     }
-    final letters = widget.countLetters;
-    if (letters != null) {
+
+    Future<void> lettersCount() async {
+      final letters = widget.countLetters;
+      if (letters == null) return;
       try {
         final n = await letters();
         if (mounted) setState(() => _letterCount = n);
       } catch (_) {}
     }
+
+    await Future.wait([challengesCount(), lettersCount()]);
   }
 
   Future<void> _openChallenges() async {

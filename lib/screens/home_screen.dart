@@ -21,6 +21,7 @@ import '../services/record_repository.dart';
 import '../services/space_store.dart';
 import '../theme.dart';
 import '../utils/format.dart';
+import '../utils/single_flight.dart';
 import '../utils/photo.dart';
 import '../widgets/challenge_list.dart';
 import '../widgets/jd_dialog.dart';
@@ -30,6 +31,7 @@ import '../widgets/pixel_ui.dart';
 import '../widgets/profile_photo.dart';
 import '../widgets/skin.dart';
 import '../widgets/space_view.dart';
+import '../utils/heavy.dart';
 import 'decor_screen.dart';
 import 'letters_screen.dart';
 import 'mission_picker.dart';
@@ -83,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DateTime? _recordsDay; // 기록 탭에서 처음 고를 날짜
 
   List<MissionRecord> _records = [];
+  bool _recordsLoaded = false;
   bool _loadFailed = false;
 
   /// 내가 참여 중인 챌린지 방들 (최근에 만든 방부터).
@@ -451,7 +454,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// 챌린지 탭의 친구 줄과 챌린지 카드에 쓸 내 방들. 실패해도 홈은 그대로 쓴다.
-  Future<void> _loadRoom() async {
+  /// 이미 받는 중이면 새로 보내지 않고, 끝난 뒤 한 번 더 받는다.
+  late final _loadRoom = SingleFlight(_fetchRooms);
+
+  Future<void> _fetchRooms() async {
     final rooms = widget.rooms;
     if (rooms == null || !(widget.account?.signedIn ?? false)) {
       if ((_joined.isNotEmpty || _finished.isNotEmpty) && mounted) {
@@ -462,29 +468,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
       return;
     }
-    try {
-      final ids = await rooms.myRoomIds();
-      final joined = await Future.wait(ids.map((id) async {
-        final summary = await rooms.summary(id);
-        final members = await rooms.members(id);
-        // 오늘 내 인증 여부. 못 불러와도 목록은 보여 준다.
-        var mine = const <MyCheckin>[];
-        if (summary.status != RoomStatus.recruiting) {
-          try {
-            mine = await rooms.myCheckins(id);
-          } catch (_) {}
-        }
-        return JoinedRoom(id, summary, members, mine: mine);
-      }));
-      if (!mounted) return;
-      setState(() => _joined = joined);
-    } catch (_) {}
-    try {
-      final ids = await rooms.finishedRoomIds();
-      final finished = await Future.wait(ids.map((id) async =>
-          JoinedRoom(id, await rooms.summary(id), const [])));
-      if (mounted) setState(() => _finished = finished);
-    } catch (_) {}
+    // 참여 중인 방과 끝난 방, 방마다의 요약·참가자는 서로 기다릴 필요가 없어 한꺼번에 받는다.
+    Future<void> joinedRooms() async {
+      try {
+        final ids = await rooms.myRoomIds();
+        final joined = await Future.wait(ids.map((id) async {
+          final membersF = rooms.members(id);
+          // 방 상태를 알면 오늘 내 인증도 함께 받는다. 못 불러와도 목록은 보여 준다.
+          final known = _joined.where((r) => r.id == id).firstOrNull?.summary.status;
+          Future<List<MyCheckin>> mineOf() async {
+            try {
+              return await rooms.myCheckins(id);
+            } catch (_) {
+              return const <MyCheckin>[];
+            }
+          }
+
+          var mineF = known != null && known != RoomStatus.recruiting ? mineOf() : null;
+          final (summary, members) = await (rooms.summary(id), membersF).wait;
+          if (summary.status != RoomStatus.recruiting) mineF ??= mineOf();
+          final mine = summary.status != RoomStatus.recruiting ? await mineF! : const <MyCheckin>[];
+          return JoinedRoom(id, summary, members, mine: mine);
+        }));
+        if (mounted) setState(() => _joined = joined);
+      } catch (_) {}
+    }
+
+    Future<void> finishedRooms() async {
+      try {
+        final ids = await rooms.finishedRoomIds();
+        final finished = await Future.wait(ids.map((id) async => JoinedRoom(id, await rooms.summary(id), const [])));
+        if (mounted) setState(() => _finished = finished);
+      } catch (_) {}
+    }
+
+    await Future.wait([joinedRooms(), finishedRooms()]);
   }
 
   /// 친구 챌린지를 쓸 준비: 서버 연결 확인과 로그인(또는 게스트 참여).
@@ -527,7 +545,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!await _readyForChallenge() || !mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-          builder: (_) => RoomScreen(rooms: widget.rooms!, roomId: roomId)),
+          builder: (_) => RoomScreen(
+              rooms: widget.rooms!, roomId: roomId, cached: _joined.where((r) => r.id == roomId).firstOrNull)),
     );
     if (mounted) setState(() {});
     await _loadRoom();
@@ -551,8 +570,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final records = await widget.repository.loadAll();
       if (!mounted) return;
+      // 저장된 기록이 그대로면(같은 목록) 다시 그릴 것이 없다.
+      if (identical(records, _records) && !_loadFailed) return;
       setState(() {
         _records = records;
+        _recordsLoaded = true;
         _loadFailed = false;
         _updateFrame(records);
       });
@@ -576,7 +598,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (latest?.id == _framePhotoId) return;
     _framePhotoId = latest?.id;
-    _framePixels = latest == null ? null : photoPixels(latest.photo!);
+    if (latest == null) {
+      _framePixels = null;
+      return;
+    }
+    // 사진을 풀어 액자 칸 색을 뽑는 일은 화면 밖에서 하고, 끝나면 액자에 건다.
+    final id = latest.id;
+    runHeavy(photoPixels, latest.photo!).then((pixels) {
+      if (mounted && _framePhotoId == id) setState(() => _framePixels = pixels);
+    });
   }
 
   Future<void> _openMission(Mission mission) async {
@@ -868,6 +898,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onOpenChallenge: _openRoom,
           countLetters: () async => (await _space.load()).letters.length,
           onOpenLetters: _openLetters,
+          initialRecords: _recordsLoaded && !_loadFailed ? _records : null,
         ),
       _homeTab => _homeBody(context),
       _challengeTab => _challengeBody(context),
@@ -922,6 +953,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return SafeArea(
       child: ListView(
+        // 탭을 오가도 보던 자리를 기억한다.
+        key: const PageStorageKey('homeList'),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         children: [
           Row(
@@ -1025,6 +1058,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final counts = {for (final f in ChallengeFilter.values) f: _joined.where((r) => f.test(r, now)).length};
     return SafeArea(
       child: ListView(
+        key: const PageStorageKey('challengeList'),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         children: [
           SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: Text('챌린지', key: const Key('challengeTitle'), style: jdTabTitle))),

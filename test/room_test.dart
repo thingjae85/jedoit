@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 import 'dart:typed_data';
@@ -26,6 +27,8 @@ import 'package:jeoduit/widgets/room_feed.dart';
 import 'package:jeoduit/theme.dart';
 import 'package:jeoduit/widgets/skin.dart';
 import 'package:jeoduit/widgets/desk_view.dart';
+import 'package:jeoduit/widgets/challenge_list.dart';
+import 'package:jeoduit/utils/single_flight.dart';
 
 final _now = DateTime.utc(2026, 11, 11, 3); // 11/11 12:00 KST
 
@@ -79,10 +82,17 @@ class _FakeChat implements ChatService {
   @override
   Future<bool> toggleReaction(String roomId, int messageId, MessageEmoji emoji) async => true;
 
+  /// 실시간 연결이 살아 있는 것처럼 굴지. 살아 있으면 구독하자마자 알려 준다.
+  bool live = false;
+  void Function()? onCheckin;
+
   @override
   void Function() listen(String roomId, void Function() onNew,
-          {void Function()? onCheckin, void Function()? onReaction}) =>
-      () {};
+      {void Function()? onCheckin, void Function()? onReaction, void Function(bool live)? onStatus}) {
+    if (onCheckin != null) this.onCheckin = onCheckin;
+    if (live) onStatus?.call(true);
+    return () {};
+  }
 }
 
 class _FakeRooms implements RoomService {
@@ -97,10 +107,24 @@ class _FakeRooms implements RoomService {
 
   @override
   Future<List<String>> myRoomIds() async => [];
+  /// 서버에 보낸 요청 이름. 요청 수를 셀 때 쓴다.
+  final calls = <String>[];
+
+  /// 있으면 방 요약 답을 이것이 끝날 때까지 늦춘다(느린 서버 흉내).
+  Future<void>? slow;
+
   @override
-  Future<RoomSummary> summary(String roomId) async => current;
+  Future<RoomSummary> summary(String roomId) async {
+    calls.add('summary');
+    if (slow != null) await slow;
+    return current;
+  }
+
   @override
-  Future<List<RoomMember>> members(String roomId) async => people;
+  Future<List<RoomMember>> members(String roomId) async {
+    calls.add('members');
+    return people;
+  }
   @override
   Future<InvitePreview?> preview(String code) async => code == 'ABCD2345'
       ? InvitePreview(status: RoomStatus.recruiting, memberCount: 2, recruitExpiresAt: DateTime.now().add(const Duration(hours: 3)))
@@ -131,7 +155,10 @@ class _FakeRooms implements RoomService {
   }
 
   @override
-  Future<RoomRound> round(String roomId) async => roundInfo;
+  Future<RoomRound> round(String roomId) async {
+    calls.add('round');
+    return roundInfo;
+  }
   @override
   Future<List<String>> finishedRoomIds() async => [];
   @override
@@ -168,7 +195,10 @@ class _FakeRooms implements RoomService {
   int placeDistance = 40;
 
   @override
-  Future<RoomPlace?> place(String roomId) async => roomPlace;
+  Future<RoomPlace?> place(String roomId) async {
+    calls.add('place');
+    return roomPlace;
+  }
 
   final tagged = <String>[];
   List<TogetherInvite> invites = [];
@@ -213,7 +243,10 @@ class _FakeRooms implements RoomService {
   Future<BeforeShot?> beforeToday(String roomId) async => before;
 
   @override
-  Future<List<FeedItem>> feed(String roomId) async => feedItems;
+  Future<List<FeedItem>> feed(String roomId) async {
+    calls.add('feed');
+    return feedItems;
+  }
 
   final reactions = <String>[];
 
@@ -1600,5 +1633,106 @@ void main() {
     await tester.tap(find.byTooltip('닫기'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('recordPhotoLarge')), findsNothing);
+  });
+
+  testWidgets('방 목록에서 받아 둔 정보가 있으면 서버 답을 기다리지 않고 방을 바로 보여 준다', (tester) async {
+    _tall(tester);
+    final slow = Completer<void>();
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 0, active: 2, n0: 2, goal: 4, total: 6)
+      ..slow = slow.future;
+    final cached = JoinedRoom('room-1', rooms.current, rooms.people);
+    await tester.pumpWidget(_wrap(RoomScreen(
+        rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null, chat: _FakeChat(), cached: cached)));
+    await tester.pump();
+    // 서버는 아직 답하지 않았지만 제목과 참가자 줄은 이미 보인다.
+    expect(find.byKey(const Key('roomTitle')), findsOneWidget);
+    expect(find.byKey(const Key('roomHeaderLine')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsWidgets); // 피드만 불러오는 중
+    // 방 상태를 아니까 요약을 기다리지 않고 피드도 같이 보냈다.
+    expect(rooms.calls, containsAll(['summary', 'members', 'feed', 'round', 'place']));
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('feedLoading')), findsNothing);
+    expect(find.text('아직 인증이 없어요. 첫 인증을 올려 보세요!'), findsOneWidget);
+  });
+
+  testWidgets('실시간 연결이 살아 있으면 5초마다는 방 요약·참가자·피드만 확인하고, 인증 소식이 오면 바로 전부 받는다',
+      (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 0, active: 2, n0: 2, goal: 4, total: 6);
+    final chat = _FakeChat()..live = true;
+    await tester.pumpWidget(_wrap(RoomScreen(
+        rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: const Duration(seconds: 5), chat: chat)));
+    await tester.pumpAndSettle();
+    rooms.calls.clear();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(rooms.calls..sort(), ['feed', 'members', 'summary']);
+
+    rooms.calls.clear();
+    rooms.feedItems = [_feedItem(nick: '영희', media: FeedMedia.none, note: '서랍 정리 끝')];
+    chat.onCheckin!();
+    await tester.pump();
+    await tester.pump();
+    expect(rooms.calls, containsAll(['summary', 'members', 'feed', 'round', 'place']));
+    expect(find.text('영희님이 방금 인증했어요! 응원해 주세요 👏'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('방 화면이 다른 화면에 덮여 있는 동안은 자동 새로고침을 쉬고, 돌아오면 바로 한 번 받는다', (tester) async {
+    _tall(tester);
+    final rooms = _FakeRooms()
+      ..current = _summary(status: RoomStatus.active, earned: 0, active: 2, n0: 2, goal: 4, total: 6);
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+        navigatorKey: key,
+        home: RoomScreen(
+            rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: const Duration(seconds: 5), chat: _FakeChat())));
+    await tester.pumpAndSettle();
+    key.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('위 화면'))));
+    await tester.pumpAndSettle();
+    rooms.calls.clear();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 5));
+    expect(rooms.calls, isEmpty);
+
+    key.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(rooms.calls, contains('summary'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('같은 요청은 동시에 한 번만 나가고, 도는 중에 또 부르면 끝난 뒤 한 번 더 한다', () async {
+    var runs = 0;
+    final gate = Completer<void>();
+    final flight = SingleFlight(() async {
+      runs++;
+      if (runs == 1) await gate.future;
+    });
+    final a = flight();
+    final b = flight();
+    final c = flight();
+    expect(runs, 1);
+    gate.complete();
+    await Future.wait([a, b, c]);
+    expect(runs, 2);
+    expect(flight.running, isFalse);
+  });
+
+  test('기록 저장소: 저장된 글이 그대로면 다시 풀지 않고 같은 목록을 돌려준다', () async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = LocalRecordRepository();
+    await repo.add(MissionRecord(
+        id: 'r1', missionId: 'water', startedAt: DateTime.utc(2026, 11, 11), completedAt: DateTime.utc(2026, 11, 11)));
+    final first = await repo.loadAll();
+    final second = await repo.loadAll();
+    expect(identical(first, second), isTrue);
+    await repo.add(MissionRecord(
+        id: 'r2', missionId: 'water', startedAt: DateTime.utc(2026, 11, 12), completedAt: DateTime.utc(2026, 11, 12)));
+    final third = await repo.loadAll();
+    expect(identical(first, third), isFalse);
+    expect(third.map((r) => r.id), ['r2', 'r1']);
   });
 }

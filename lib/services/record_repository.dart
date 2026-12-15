@@ -19,11 +19,19 @@ abstract class RecordRepository {
 class LocalRecordRepository implements RecordRepository {
   static const storageKey = 'jeoduit.records.v1';
 
+  /// 마지막으로 읽은 저장 글과 그 기록들. 저장 글이 그대로면 JSON을 다시 풀지 않는다.
+  /// 기록에는 사진(base64)이 들어 있어 탭을 오갈 때마다 전부 다시 풀면 화면이 멈칫한다.
+  /// 저장 글이 조금이라도 바뀌면(다른 곳에서 고쳐도) 새로 푼다.
+  static String? _cachedRaw;
+  static List<MissionRecord> _cached = const [];
+
+  /// 최신 완료 순. 저장 글이 바뀌지 않았으면 같은 목록을 그대로 돌려준다(고칠 수 없는 목록).
   @override
   Future<List<MissionRecord>> loadAll() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(storageKey);
     if (raw == null || raw.isEmpty) return [];
+    if (raw == _cachedRaw) return _cached;
 
     final List<dynamic> decoded;
     try {
@@ -43,19 +51,21 @@ class LocalRecordRepository implements RecordRepository {
       }
     }
     records.sort((a, b) => b.completedAt.compareTo(a.completedAt));
-    return records;
+    _cachedRaw = raw;
+    _cached = List.unmodifiable(records);
+    return _cached;
   }
 
   @override
   Future<void> add(MissionRecord record) async {
-    final records = await loadAll();
+    final records = [...await loadAll()];
     records.add(record);
     await _save(records);
   }
 
   @override
   Future<void> delete(String id) async {
-    final records = await loadAll();
+    final records = [...await loadAll()];
     records.removeWhere((r) => r.id == id);
     await _save(records);
   }
