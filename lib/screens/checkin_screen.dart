@@ -610,7 +610,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _busy ? null : _chooseVideo,
                   icon: const Icon(Icons.video_library_outlined),
-                  label: Text(_canTrim ? '동영상' : '동영상 (5초 미만)'),
+                  label: const Text('동영상'),
                 ),
               ),
             ],

@@ -735,12 +735,12 @@ void main() {
       videoPicker: () async => PickedFile(clip, 'clip.mp4'),
     )));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('동영상 (5초 미만)'));
+    await tester.tap(find.text('동영상'));
     await tester.pumpAndSettle();
     expect(find.textContaining('5초 미만 동영상만'), findsOneWidget);
 
     clip = _fakeMp4(3);
-    await tester.tap(find.text('동영상 (5초 미만)'));
+    await tester.tap(find.text('동영상'));
     await tester.pumpAndSettle();
     expect(find.text('동영상 3.0초 선택됨'), findsOneWidget);
     await tester.tap(find.text('소리 포함'));
@@ -787,13 +787,13 @@ void main() {
     await tester.pumpWidget(_wrap(CheckInScreen(rooms: _FakeRooms(), roomId: 'room-1', showCamera: true, captureOnly: true)));
     await tester.pumpAndSettle();
     expect(find.text('사진 찍기'), findsOneWidget);
-    expect(find.text('동영상 (5초 미만)'), findsNothing);
+    expect(find.text('동영상'), findsNothing);
     expect(find.textContaining('바로 찍은 사진·영상만'), findsOneWidget);
 
     await tester.pumpWidget(_wrap(CheckInScreen(
         key: const ValueKey('pc'), rooms: _FakeRooms(), roomId: 'room-1', showCamera: false, captureOnly: true)));
     await tester.pumpAndSettle();
-    expect(find.text('동영상 (5초 미만)'), findsOneWidget);
+    expect(find.text('동영상'), findsOneWidget);
   });
 
   testWidgets('세부 설정을 펼쳐 "바로 찍은 사진만 받기"를 켤 수 있고, 요약에도 보인다', (tester) async {
@@ -893,7 +893,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('사진 찍기'), findsNothing);
     expect(find.text('영상 찍기'), findsNothing);
-    expect(find.text('동영상 (5초 미만)'), findsOneWidget);
+    expect(find.text('동영상'), findsOneWidget);
   });
 
   testWidgets('전후 인증: 전 사진을 올리고, 후 사진을 같은 구도로 맞춰 변화량과 함께 인증한다', (tester) async {
