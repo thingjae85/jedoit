@@ -4,11 +4,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: false
 
 jobs:
   build-ios:
-    name: iOS 앱 빌드 (서명 전 IPA)
+    name: iOS 앱 빌드 후 Releases에 올리기
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -26,9 +30,27 @@ jobs:
           flutter create --platforms=ios --org com.thingjae85 --project-name jeoduit .
           flutter pub get
 
+      # CocoaPods 내려받기 결과를 저장해 두고 다음 빌드에서 다시 쓴다.
+      - name: CocoaPods 캐시
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+            ios/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            pods-${{ runner.os }}-
+
       - name: iPhone 앱 이름 및 권한 설명 설정
         run: |
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 저두잇" ios/Runner/Info.plist
+          # SideStore는 앱 이름을 Apple ID 등록 이름으로 쓰는데 한글을 받지 않는다.
+          # 기본 이름은 영문으로 두고, 한국어 기기에서는 ko.lproj/InfoPlist.strings의 "저두잇"이 보이게 한다.
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Jeodoit" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName Jeodoit" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations array" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations:0 string en" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations:1 string ko" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 미션 인증에 사용할 사진을 선택합니다." ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 미션 인증 사진과 영상을 촬영합니다." ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 미션 인증 영상을 녹화할 때 마이크를 사용합니다." ios/Runner/Info.plist
@@ -48,6 +70,12 @@ jobs:
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD_LABEL=$BUILD_LABEL
 
+      - name: 한국어 홈 화면 이름 넣기
+        run: |
+          mkdir -p build/ios/iphoneos/Runner.app/ko.lproj
+          plutil -convert binary1 -o build/ios/iphoneos/Runner.app/ko.lproj/InfoPlist.strings tools/ios/ko.lproj/InfoPlist.strings
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/ko.lproj/InfoPlist.strings)" = "저두잇"
+
       - name: 빌드 번호 확인
         run: |
           test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" build/ios/iphoneos/Runner.app/Info.plist)" = "${{ github.run_number }}"
@@ -66,3 +94,35 @@ jobs:
           path: dist/jeoduit-${{ env.BUILD_LABEL }}.ipa
           if-no-files-found: error
           retention-days: 7
+
+      # 매 빌드를 Release로 남기고, 고정 이름(jeoduit.ipa)도 함께 올려
+      # releases/latest/download/jeoduit.ipa 주소가 항상 최신 IPA를 가리키게 한다.
+      - name: GitHub Releases에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "dist/jeoduit-$BUILD_LABEL.ipa" dist/jeoduit.ipa
+          TAG="ios-$BUILD_LABEL"
+          LATEST_URL="https://github.com/${{ github.repository }}/releases/latest/download/jeoduit.ipa"
+          THIS_URL="https://github.com/${{ github.repository }}/releases/download/$TAG/jeoduit-$BUILD_LABEL.ipa"
+          cat > dist/notes.md <<NOTES
+          서명 전 IPA입니다. 아이폰 Safari에서 아래 링크를 눌러 받은 뒤 SideStore로 열어 설치합니다.
+
+          - 이 빌드: $THIS_URL
+          - 항상 최신: $LATEST_URL
+
+          커밋: ${{ github.sha }}
+          NOTES
+          gh release create "$TAG" \
+            "dist/jeoduit-$BUILD_LABEL.ipa" dist/jeoduit.ipa \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "저두잇 iPhone $BUILD_LABEL" \
+            --notes-file dist/notes.md \
+            --latest
+          {
+            echo "### 아이폰 설치 링크"
+            echo ""
+            echo "- 이 빌드: $THIS_URL"
+            echo "- 항상 최신: $LATEST_URL"
+          } >> "$GITHUB_STEP_SUMMARY"

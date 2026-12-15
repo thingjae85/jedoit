@@ -75,9 +75,25 @@ Chrome 창이 열리면 터미널 창은 켜 둡니다. 종료할 때 터미널�
 3. `scripts\run_android.bat` — Android 기기 선택 실행
 4. `scripts\test.bat` — 코드 분석·자동 테스트
 5. `scripts\build_apk.bat` — Android 릴리스 APK 빌드
+6. `scripts\ios_release.bat` — iPhone IPA 클라우드 빌드 후 GitHub Releases에 올리기
 
 Android 실행에는 Android SDK와 연결된 기기 또는 에뮬레이터가 필요합니다.
 웹 실행만으로 Android 동작까지 확인된 것은 아닙니다.
+
+### iPhone 설치 (SideStore)
+
+`scripts\ios_release.bat`를 실행하면 GitHub Actions의 macOS 러너가 `main`을 iOS로 빌드하고,
+서명 전 IPA를 GitHub Releases에 올립니다. 처음 한 번은 GitHub CLI 설치와 로그인이 필요합니다.
+
+```
+winget install GitHub.cli
+gh auth login
+```
+
+Actions 탭의 "저두잇 iPhone IPA 만들기"에서 Run workflow를 눌러도 같습니다.
+빌드가 끝나면 아이폰 Safari에서 아래 주소를 열어 받은 뒤 SideStore로 설치합니다.
+
+https://github.com/thingjae85/jedoit/releases/latest/download/jeoduit.ipa
 
 ## 시연 순서 (약 1분)
 홈의 어두운 침실 확인 → 오늘의 미션 하나 → 했어요 → 방에 햇빛이 들고 캐릭터가 한마디 → 오늘의 발견에서 사진 남기기 → 벽 액자 확인 → 벌집 보기 아이콘 → 내 기록.
