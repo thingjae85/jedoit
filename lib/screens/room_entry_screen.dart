@@ -208,7 +208,12 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
 
   int get _goalPerPerson => (_days * 2 / 3).ceil();
 
-  void _setDays(int d) => setState(() => _days = d.clamp(minChallengeDays, maxChallengeDays));
+  /// 슬라이더는 손가락이 조금만 움직여도 알려 주므로, 일수가 실제로 바뀔 때만 화면을 다시 그린다.
+  void _setDays(int d) {
+    final next = d.clamp(minChallengeDays, maxChallengeDays);
+    if (next == _days) return;
+    setState(() => _days = next);
+  }
 
   void _pickKind(ChallengeKind k) {
     setState(() {

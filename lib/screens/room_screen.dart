@@ -207,35 +207,35 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
 
   Future<void> _load() async {
     try {
+      // 서로 기다릴 필요가 없는 것은 한꺼번에 부른다. 서버가 멀어 하나씩 부르면 그만큼 늦어진다.
+      Future<T> orKeep<T>(Future<T> Function() load, T fallback) async {
+        try {
+          return await load();
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      final roundF = orKeep(() => widget.rooms.round(widget.roomId), _round);
+      final placeF = orKeep(() => widget.rooms.place(widget.roomId), _place);
       final s = await widget.rooms.summary(widget.roomId);
-      final m = await widget.rooms.members(widget.roomId);
+      final membersF = widget.rooms.members(widget.roomId);
+      // 내 인증 목록을 못 불러와도 방 화면은 보여 준다.
+      final started = s.status != RoomStatus.recruiting;
+      final mineF = started ? orKeep(() => widget.rooms.myCheckins(widget.roomId), <MyCheckin>[]) : null;
+      final feedF = started ? orKeep(() => widget.rooms.feed(widget.roomId), <FeedItem>[]) : null;
+      final invitesF = s.status == RoomStatus.active || s.status == RoomStatus.scheduled
+          ? orKeep(() => widget.rooms.togetherInvites(widget.roomId), <TogetherInvite>[])
+          : null;
+      // 참가자 목록 말고는 실패해도 그 칸만 비우거나 전 값을 쓴다.
+      final m = await membersF;
       // 새로 들어온 친구나 바뀐 사진이 있으면 프로필 사진도 다시 불러온다.
       ProfilePhotos.instance?.ensure(widget.roomId);
-      // 내 인증 목록을 못 불러와도 방 화면은 보여 준다.
-      var mine = <MyCheckin>[];
-      var feed = <FeedItem>[];
-      if (s.status != RoomStatus.recruiting) {
-        try {
-          mine = await widget.rooms.myCheckins(widget.roomId);
-        } catch (_) {}
-        try {
-          feed = await widget.rooms.feed(widget.roomId);
-        } catch (_) {}
-      }
-      var round = _round;
-      try {
-        round = await widget.rooms.round(widget.roomId);
-      } catch (_) {}
-      var place = _place;
-      try {
-        place = await widget.rooms.place(widget.roomId);
-      } catch (_) {}
-      var invites = <TogetherInvite>[];
-      if (s.status == RoomStatus.active || s.status == RoomStatus.scheduled) {
-        try {
-          invites = await widget.rooms.togetherInvites(widget.roomId);
-        } catch (_) {}
-      }
+      final mine = mineF == null ? <MyCheckin>[] : await mineF;
+      final feed = feedF == null ? <FeedItem>[] : await feedF;
+      final round = await roundF;
+      final place = await placeF;
+      final invites = invitesF == null ? <TogetherInvite>[] : await invitesF;
       if (!mounted) return;
       setState(() {
         _summary = s;
