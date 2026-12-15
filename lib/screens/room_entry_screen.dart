@@ -11,6 +11,7 @@ import '../services/room_service.dart';
 import '../services/share/share.dart';
 import '../theme.dart';
 import '../widgets/jd_widgets.dart';
+import '../widgets/place_setup.dart';
 import '../widgets/skin.dart';
 import 'room_screen.dart' show inviteLink;
 
@@ -115,6 +116,9 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
   bool _customDays = false;
   bool _captureOnly = false;
   bool _detailsOpen = false;
+
+  /// 세부 설정에서 켠 인증 장소. 방을 만든 뒤 바로 저장한다.
+  PlaceChoice? _place;
 
   /// 닉네임 칸을 펼쳐 고치는 중인지. 저장된 닉네임이 없으면 처음부터 펼친다.
   bool _editNick = true;
@@ -257,6 +261,15 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
       final id = await widget.rooms.create(nick,
           mode: _mode, kind: _kind, title: title, days: _days, captureOnly: _mode != CheckinMode.light && _captureOnly);
       unawaited(_saveNickname(nick));
+      // 고른 인증 장소를 저장한다. 못 해도 방은 만들어졌으니 방 화면에서 다시 정할 수 있다.
+      final pl = _place;
+      var placeSaved = false;
+      if (pl != null) {
+        try {
+          await widget.rooms.setPlace(id, name: pl.name, lat: pl.lat, lng: pl.lng, radius: pl.radius);
+          placeSaved = true;
+        } catch (_) {}
+      }
       // 만든 방의 실제 초대 코드를 받아 온다. 못 받아도 방은 만들어졌으니 방 화면에서 볼 수 있다.
       String? code;
       try {
@@ -268,7 +281,8 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         builder: (_) => _CreatedScreen(
           code: code,
           title: '$_days일 $title',
-          rules: '${_mode.label} · 하루 한 번 · 1인당 $_goalPerPerson회',
+          rules: '${_mode.label} · 하루 한 번 · 1인당 $_goalPerPerson회'
+              '${placeSaved ? ' · ${pl!.name} 근처에서 인증' : ''}',
           buddy: buddyById(widget.buddyId ?? kBuddies.first.id),
         ),
       ));
@@ -556,10 +570,10 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         ),
       const SizedBox(height: 20),
 
-      // 세부 인증 설정 (접힘). 사진을 받는 방식에만 있다.
-      if (photoMode && !_restart) ...[
+      // 세부 인증 설정 (접힘). 바로 찍기는 사진을 받는 방식에만 있다.
+      if (!_restart) ...[
         _DetailsToggle(open: _detailsOpen, onTap: () => setState(() => _detailsOpen = !_detailsOpen)),
-        if (_detailsOpen)
+        if (_detailsOpen && photoMode)
           SwitchListTile(
             key: const Key('captureOnly'),
             value: _captureOnly,
@@ -569,8 +583,36 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
             contentPadding: EdgeInsets.zero,
             activeThumbColor: JdColors.together,
           ),
+        if (_detailsOpen) ...[
+          SwitchListTile(
+            key: const Key('placeOnly'),
+            value: _place != null,
+            onChanged: _busy ? null : (v) => v ? _pickPlace() : setState(() => _place = null),
+            title: const Text('정한 장소에서만 인증', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            subtitle: Text(_place == null
+                ? '헬스장·도서관처럼 정한 곳 근처에서만 인증해요. 지금 그곳에 없어도 검색이나 지도로 정할 수 있어요'
+                : '${_place!.name} · ${_place!.radius}m 안'),
+            contentPadding: EdgeInsets.zero,
+            activeThumbColor: JdColors.together,
+          ),
+          if (_place != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('placeChange'),
+                onPressed: _busy ? null : _pickPlace,
+                icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                label: const Text('장소 바꾸기'),
+              ),
+            ),
+        ],
       ],
     ];
+  }
+
+  Future<void> _pickPlace() async {
+    final picked = await pickPlaceChoice(context, _place);
+    if (mounted) setState(() => _place = picked);
   }
 
   // ───────── 3단계: 확인 ─────────
@@ -588,6 +630,7 @@ class _RoomEntryScreenState extends State<RoomEntryScreen> {
         lines: [
           ('기간', _days == 1 ? '1일 · ${_md(start)}' : '$_days일\n${_md(start)} ~ ${_md(end)}'),
           ('인증 방식', photoMode && _captureOnly && !_restart ? '${_mode.label} · 바로 찍기' : _mode.label),
+          if (_place != null && !_restart) ('인증 장소', '${_place!.name} · ${_place!.radius}m 안'),
           ('참여 인원', '1~4명'),
           ('인증 횟수', '하루 한 번'),
           ('개인 목표', '1인당 $_goalPerPerson회'),
