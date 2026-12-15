@@ -44,7 +44,13 @@ jobs:
 
       - name: iPhone 앱 이름 및 권한 설명 설정
         run: |
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 저두잇" ios/Runner/Info.plist
+          # SideStore는 앱 이름을 Apple ID 등록 이름으로 쓰는데 한글을 받지 않는다.
+          # 기본 이름은 영문으로 두고, 한국어 기기에서는 ko.lproj/InfoPlist.strings의 "저두잇"이 보이게 한다.
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Jeodoit" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName Jeodoit" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations array" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations:0 string en" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations:1 string ko" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 미션 인증에 사용할 사진을 선택합니다." ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 미션 인증 사진과 영상을 촬영합니다." ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 미션 인증 영상을 녹화할 때 마이크를 사용합니다." ios/Runner/Info.plist
@@ -63,6 +69,12 @@ jobs:
           flutter build ios --release --no-codesign \
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD_LABEL=$BUILD_LABEL
+
+      - name: 한국어 홈 화면 이름 넣기
+        run: |
+          mkdir -p build/ios/iphoneos/Runner.app/ko.lproj
+          plutil -convert binary1 -o build/ios/iphoneos/Runner.app/ko.lproj/InfoPlist.strings tools/ios/ko.lproj/InfoPlist.strings
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/ko.lproj/InfoPlist.strings)" = "저두잇"
 
       - name: 빌드 번호 확인
         run: |
