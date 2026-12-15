@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import '../models/room.dart';
+import '../models/room_compare.dart';
 import '../services/chat_service.dart';
 import '../services/profile_photos.dart';
 import '../services/room_service.dart';
@@ -107,8 +108,18 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   late final ChatService _chat = widget.chat ?? SupabaseChatService();
   String get _seenKey => 'jeoduit.chatSeen.${widget.roomId}';
 
-  late final _fullLoad = SingleFlight(() => _fetch(full: true));
-  late final _lightLoad = SingleFlight(() => _fetch(full: false));
+  /// 방 정보 요청은 한 번에 하나만 돈다. 도는 중에 또 부르면 끝난 뒤 한 번만 더 받고,
+  /// 그중 하나라도 전체를 원했으면 전체를 받는다. 그래서 늦게 온 오래된 응답이 새 값을 덮지 않는다.
+  Future<void>? _loading;
+  bool _queued = false;
+  bool _queuedFull = false;
+
+  /// 내가 화면에서 먼저 바꾼 피드(응원 누르기)의 횟수. 요청 도중 바뀌면 그 응답의 피드는 버리고 다시 받는다.
+  int _localEdits = 0;
+
+  /// 내 인증 내역·피드를 못 받아 왔는지. 못 받았으면 '오늘 인증하기'나 빈 피드로 잘못 보이지 않게 한다.
+  bool _mineFailed = false;
+  bool _feedFailed = false;
   late final _countUnread = SingleFlight(_loadUnread);
 
   @override
@@ -120,7 +131,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
       _members = cached.members;
       _mine = cached.mine;
       // 목록은 모집 중이 아닐 때만 내 인증을 받아 둔다.
-      _mineLoaded = cached.summary.status != RoomStatus.recruiting;
+      _mineLoaded = cached.mineLoaded && cached.summary.status != RoomStatus.recruiting;
     }
     WidgetsBinding.instance.addObserver(this);
     _load().then((_) => _checkUnread());
@@ -144,7 +155,32 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   }
 
   /// 방 정보 전체를 다시 받는다. 이미 받는 중이면 새로 보내지 않고, 끝난 뒤 한 번 더 받는다.
-  Future<void> _load() => _fullLoad();
+  Future<void> _load() => _requestLoad(full: true);
+
+  Future<void> _requestLoad({required bool full}) {
+    final running = _loading;
+    if (running != null) {
+      _queued = true;
+      _queuedFull |= full;
+      return running;
+    }
+    return _loading = _loadLoop(full);
+  }
+
+  Future<void> _loadLoop(bool full) async {
+    try {
+      var next = full;
+      while (true) {
+        await _fetch(full: next);
+        if (!_queued || !mounted) break;
+        next = _queuedFull;
+        _queued = false;
+        _queuedFull = false;
+      }
+    } finally {
+      _loading = null;
+    }
+  }
 
   void _poll() {
     if (!mounted) return;
@@ -178,14 +214,19 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   Future<void> _autoRefresh({bool full = true}) async {
     final s = _summary;
     // 피드를 처음 받기 전에는 비교할 것이 없어 알림을 띄우지 않는다.
-    if (_refreshing || _busy || s == null || !_feedLoaded) return;
+    if (_busy || s == null || !_feedLoaded) return;
+    if (_refreshing) {
+      // 도는 중에 온 소식은 버리지 않고 한 번 더 받도록 줄 세운다(여러 번 와도 한 번으로 모인다).
+      unawaited(_requestLoad(full: full));
+      return;
+    }
     final status = s.statusAt(widget.now());
     if (status != RoomStatus.active && status != RoomStatus.recruiting && status != RoomStatus.scheduled) return;
     _refreshing = true;
     try {
       final beforeFeed = {for (final f in _feed) f.key};
       final beforeMembers = {for (final m in _members) m.displayName};
-      await (full ? _fullLoad() : _lightLoad());
+      await _requestLoad(full: full);
       if (!mounted) return;
       final joined = _members.where((m) => !m.isMe && !beforeMembers.contains(m.displayName)).toList();
       final fresh = _feed.where((f) => !f.isMe && !beforeFeed.contains(f.key)).toList();
@@ -240,17 +281,21 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _react(FeedItem item, Reaction r) async {
-    final i = _feed.indexWhere((f) => f.key == item.key);
-    if (i < 0) return;
-    setState(() => _feed[i] = item.withReaction(r, !item.mine(r)));
+    if (!_feed.any((f) => f.key == item.key)) return;
+    // 피드는 고치지 않고 새 목록으로 바꿔 넣는다(바뀐 카드만 다시 그리도록).
+    void put(FeedItem next) {
+      final j = _feed.indexWhere((f) => f.key == item.key);
+      if (!mounted || j < 0) return;
+      _localEdits++;
+      setState(() => _feed = [..._feed]..[j] = next);
+    }
+
+    put(item.withReaction(r, !item.mine(r)));
     try {
-      final on = await widget.rooms.toggleReaction(widget.roomId, item, r);
-      final j = _feed.indexWhere((f) => f.key == item.key);
-      if (mounted && j >= 0) setState(() => _feed[j] = item.withReaction(r, on));
+      put(item.withReaction(r, await widget.rooms.toggleReaction(widget.roomId, item, r)));
     } catch (e) {
-      final j = _feed.indexWhere((f) => f.key == item.key);
       if (!mounted) return;
-      if (j >= 0) setState(() => _feed[j] = item);
+      put(item);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(roomErrorMessage(e))));
     }
   }
@@ -283,29 +328,31 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   /// 서버에서 방 정보를 받는다. 서로 기다릴 필요가 없는 요청은 한꺼번에 보내고(서버가 멀어
   /// 하나씩 보내면 그만큼 늦어진다), 방 요약·참가자가 오면 먼저 보여 준 뒤 나머지를 채운다.
   /// [full]이 false면 자주 바뀌는 방 요약·참가자·피드만 받는다.
+  /// 받은 값이 화면에 있는 것과 같으면 다시 그리지 않고, 바뀐 것만 바꿔 넣는다.
   Future<void> _fetch({required bool full}) async {
-    // 실패해도 그 칸만 비우거나 전 값을 쓴다.
-    Future<T> orKeep<T>(Future<T> Function() load, T fallback) async {
+    // 실패하면 (null, false). 실패한 칸은 이전 값을 그대로 둔다.
+    Future<(T?, bool)> attempt<T>(Future<T> Function() load) async {
       try {
-        return await load();
+        return (await load(), true);
       } catch (_) {
-        return fallback;
+        return (null, false);
       }
     }
 
     bool needsChecks(RoomStatus s) => s != RoomStatus.recruiting;
     bool needsInvites(RoomStatus s) => s == RoomStatus.active || s == RoomStatus.scheduled;
     final id = widget.roomId;
+    final edits = _localEdits;
     final known = _summary?.status;
     final summaryF = widget.rooms.summary(id);
     final membersF = widget.rooms.members(id);
-    final roundF = full ? orKeep(() => widget.rooms.round(id), _round) : null;
-    final placeF = full ? orKeep(() => widget.rooms.place(id), _place) : null;
+    final roundF = full ? attempt(() => widget.rooms.round(id)) : null;
+    final placeF = full ? attempt(() => widget.rooms.place(id)) : null;
     // 방 상태를 이미 알면 피드·내 인증도 기다리지 않고 함께 보낸다.
-    var feedF = known != null && needsChecks(known) ? orKeep(() => widget.rooms.feed(id), _feed) : null;
-    var mineF = full && known != null && needsChecks(known) ? orKeep(() => widget.rooms.myCheckins(id), _mine) : null;
+    var feedF = known != null && needsChecks(known) ? attempt(() => widget.rooms.feed(id)) : null;
+    var mineF = full && known != null && needsChecks(known) ? attempt(() => widget.rooms.myCheckins(id)) : null;
     var invitesF =
-        full && known != null && needsInvites(known) ? orKeep(() => widget.rooms.togetherInvites(id), _invites) : null;
+        full && known != null && needsInvites(known) ? attempt(() => widget.rooms.togetherInvites(id)) : null;
 
     final RoomSummary s;
     final List<RoomMember> m;
@@ -315,16 +362,16 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
       if (mounted && _summary == null) setState(() => _loadFailed = true);
       return;
     }
-    if (needsChecks(s.status)) {
-      feedF ??= orKeep(() => widget.rooms.feed(id), _feed);
-      if (full) mineF ??= orKeep(() => widget.rooms.myCheckins(id), _mine);
+    final checks = needsChecks(s.status);
+    if (checks) {
+      feedF ??= attempt(() => widget.rooms.feed(id));
+      if (full) mineF ??= attempt(() => widget.rooms.myCheckins(id));
     }
-    if (full && needsInvites(s.status)) invitesF ??= orKeep(() => widget.rooms.togetherInvites(id), _invites);
+    if (full && needsInvites(s.status)) invitesF ??= attempt(() => widget.rooms.togetherInvites(id));
     // 새로 들어온 친구나 바뀐 사진이 있으면 프로필 사진도 다시 불러온다.
     ProfilePhotos.instance?.ensure(id);
     if (!mounted) return;
-    final firstShow = _summary == null;
-    if (firstShow) {
+    if (_summary == null) {
       // 방을 처음 여는 중이면 요약과 참가자부터 보여 준다.
       setState(() {
         _summary = s;
@@ -332,23 +379,75 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
         _loadFailed = false;
       });
     }
-    final checks = needsChecks(s.status);
-    final feed = checks ? await feedF! : <FeedItem>[];
-    final mine = !full ? _mine : (checks ? await mineF! : <MyCheckin>[]);
-    final round = roundF == null ? _round : await roundF;
-    final place = placeF == null ? _place : await placeF;
-    final invites = !full ? _invites : (needsInvites(s.status) ? await invitesF! : <TogetherInvite>[]);
+    final feed = checks ? await feedF! : (<FeedItem>[], true);
+    final mine = !full ? null : (checks ? await mineF! : (<MyCheckin>[], true));
+    final round = roundF == null ? null : await roundF;
+    final place = placeF == null ? null : await placeF;
+    final invites = !full ? null : (needsInvites(s.status) ? await invitesF! : (<TogetherInvite>[], true));
     if (!mounted) return;
+
+    // 요청하는 사이 내가 응원을 눌렀으면 이 피드는 그 전 값이라 버리고 다시 받는다.
+    final feedStale = edits != _localEdits;
+    if (feedStale) {
+      _queued = true;
+    }
+
+    final nextSummary = sameSummary(_summary, s) ? _summary! : s;
+    final nextMembers = sameList(_members, m, sameMember) ? _members : m;
+    var nextFeed = _feed;
+    var feedLoaded = _feedLoaded, feedFailed = _feedFailed;
+    if (!feedStale) {
+      if (feed.$2) {
+        final merged = mergeFeed(_feed, feed.$1!);
+        if (!sameList(_feed, merged, (a, b) => identical(a, b))) nextFeed = merged;
+        feedLoaded = true;
+        feedFailed = false;
+      } else {
+        feedFailed = !_feedLoaded;
+      }
+    }
+    var nextMine = _mine;
+    var mineLoaded = _mineLoaded, mineFailed = _mineFailed;
+    if (mine != null) {
+      if (mine.$2) {
+        if (!sameList(_mine, mine.$1!, sameMine)) nextMine = mine.$1!;
+        mineLoaded = true;
+        mineFailed = false;
+      } else {
+        // 못 받았으면 받아 둔 값을 그대로 두고, 한 번도 못 받았으면 실패로 표시한다.
+        mineFailed = !_mineLoaded;
+      }
+    }
+    final nextRound = round != null && round.$2 && !sameRound(_round, round.$1!) ? round.$1! : _round;
+    final nextPlace = place != null && place.$2 && !samePlace(_place, place.$1) ? place.$1 : _place;
+    final nextInvites =
+        invites != null && invites.$2 && !sameList(_invites, invites.$1!, sameInvite) ? invites.$1! : _invites;
+
+    final changed = !identical(nextSummary, _summary) ||
+        !identical(nextMembers, _members) ||
+        !identical(nextFeed, _feed) ||
+        !identical(nextMine, _mine) ||
+        !identical(nextRound, _round) ||
+        !identical(nextPlace, _place) ||
+        !identical(nextInvites, _invites) ||
+        feedLoaded != _feedLoaded ||
+        feedFailed != _feedFailed ||
+        mineLoaded != _mineLoaded ||
+        mineFailed != _mineFailed ||
+        _loadFailed;
+    if (!changed) return;
     setState(() {
-      _summary = s;
-      _members = m;
-      _round = round;
-      _place = place;
-      _invites = invites;
-      _mine = mine;
-      _feed = feed;
-      _feedLoaded = true;
-      if (full) _mineLoaded = true;
+      _summary = nextSummary;
+      _members = nextMembers;
+      _feed = nextFeed;
+      _mine = nextMine;
+      _round = nextRound;
+      _place = nextPlace;
+      _invites = nextInvites;
+      _feedLoaded = feedLoaded;
+      _feedFailed = feedFailed;
+      _mineLoaded = mineLoaded;
+      _mineFailed = mineFailed;
       _loadFailed = false;
     });
   }
@@ -584,7 +683,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
                       alignment: Alignment.topCenter,
-                      child: onChat ? _slimHeader(summary, status!) : _header(summary, status!),
+                      child: onChat ? _slimHeader(summary, status!) : _cachedHeader(summary, status!),
                     ),
                     _tabBar(),
                     Expanded(
@@ -600,6 +699,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                                   title: '${summary.challengeName} 챌린지',
                                   members: _members,
                                   embedded: true,
+                                  active: onChat,
                                 )
                               : _chatOpen(summary)
                                   ? const SizedBox.shrink()
@@ -613,7 +713,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                 ),
               ),
         bottomNavigationBar:
-            status == RoomStatus.active && _tabs.index == _feedTab && _mineLoaded ? _checkInBar() : null,
+            status == RoomStatus.active && _tabs.index == _feedTab && (_mineLoaded || _mineFailed) ? _checkInBar() : null,
       ),
     );
   }
@@ -628,7 +728,18 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-          child: _doneToday
+          child: !_mineLoaded
+              // 내 인증 내역을 못 받았으면 '인증 전'으로 단정하지 않고 다시 받게 한다.
+              ? SizedBox(
+                  key: const Key('mineRetry'),
+                  height: 52,
+                  child: TextButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('오늘 인증 여부를 불러오지 못했어요. 다시 불러오기'),
+                  ),
+                )
+              : _doneToday
               ? Container(
                   key: const Key('checkedToday'),
                   height: 52,
@@ -693,6 +804,28 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   }
 
   /// 방 위쪽: 공동 진행도 그래픽과 참가자별 오늘 인증.
+  /// 진행도·참가자 영역. 방 요약·참가자·피드·내 인증이 그대로면 만들어 둔 것을 다시 써서 다시 그리지 않는다.
+  (List<Object?>, Widget)? _headerCache;
+
+  Widget _cachedHeader(RoomSummary s, RoomStatus status) {
+    final deps = <Object?>[s, status, _members, _feed, _mine, kstDay(widget.now()), _busy];
+    final cached = _headerCache;
+    if (cached != null && cached.$1.length == deps.length) {
+      var same = true;
+      for (var i = 0; i < deps.length; i++) {
+        final a = cached.$1[i], b = deps[i];
+        if (!(identical(a, b) || (a is DateTime && a == b) || (a is bool && a == b))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return cached.$2;
+    }
+    final header = _header(s, status);
+    _headerCache = (deps, header);
+    return header;
+  }
+
   Widget _header(RoomSummary s, RoomStatus status) {
     final showProgress = status == RoomStatus.active || status == RoomStatus.finished;
     return Padding(
@@ -755,11 +888,30 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
     );
   }
 
+  /// 피드 카드는 한 번에 [_feedPage]장씩 보여 주고, 끝에 가까워지면 더 붙인다.
+  static const _feedPage = 10;
+  int _feedShown = _feedPage;
+
+  /// 내용이 그대로인 피드 카드는 만들어 둔 위젯을 다시 써서 다시 그리지 않는다.
+  final _cards = <String, (FeedItem, int, Widget)>{};
+
+  Widget _card(FeedItem item) {
+    final index = _avatarIndexOf(item);
+    final cached = _cards[item.key];
+    if (cached != null && identical(cached.$1, item) && cached.$2 == index) return cached.$3;
+    final card = FeedCard(
+      key: ValueKey(item.key),
+      item: item,
+      avatarIndex: index,
+      onReact: (r) => _react(item, r),
+    );
+    _cards[item.key] = (item, index, card);
+    return card;
+  }
+
   Widget _feedView(RoomSummary s, RoomStatus status, RoomMember? me) {
     final showChecks = status != RoomStatus.recruiting;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-      children: [
+    final top = <Widget>[
         for (final invite in _invites)
           TogetherInviteCard(invite: invite, busy: _busy, onAnswer: (accept) => _answer(invite, accept)),
         if (status == RoomStatus.recruiting) ...[
@@ -796,7 +948,16 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
           const SizedBox(height: 10),
           if (status == RoomStatus.active && _todayFeed().isNotEmpty)
             TodayCollage(items: _todayFeed(), memberCount: _members.length, avatarIndexOf: _avatarIndexOf),
-          if (!_feedLoaded)
+          if (!_feedLoaded && _feedFailed)
+            Center(
+              child: TextButton.icon(
+                key: const Key('feedRetry'),
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
+                label: const Text('피드를 불러오지 못했어요. 다시 불러오기'),
+              ),
+            )
+          else if (!_feedLoaded)
             const Padding(
               key: Key('feedLoading'),
               padding: EdgeInsets.symmetric(vertical: 20),
@@ -809,14 +970,9 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                   status == RoomStatus.scheduled ? '시작하면 친구들 인증이 여기에 올라와요.' : '아직 인증이 없어요. 첫 인증을 올려 보세요!',
                   style: TextStyle(color: JdColors.faint)),
             ),
-          for (final item in _feed)
-            FeedCard(
-              key: ValueKey(item.key),
-              item: item,
-              avatarIndex: _avatarIndexOf(item),
-              onReact: (r) => _react(item, r),
-            ),
         ],
+    ];
+    final bottom = <Widget>[
         if (status == RoomStatus.finished && me != null) ...[
           const SizedBox(height: 12),
           _round.nextRoomId != null
@@ -833,7 +989,26 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                   label: const Text('같은 친구들과 다시 하기'),
                 ),
         ],
-      ],
+    ];
+    final feed = showChecks && _feedLoaded ? _feed : const <FeedItem>[];
+    final shown = feed.length < _feedShown ? feed.length : _feedShown;
+    // 화면에 보이는 칸만 만든다. 피드가 길어도 처음에는 몇 장만 만들고, 내려가면 더 붙인다.
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      itemCount: top.length + shown + bottom.length,
+      itemBuilder: (context, i) {
+        if (i < top.length) return top[i];
+        final c = i - top.length;
+        if (c < shown) {
+          if (c == shown - 1 && shown < feed.length) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _feedShown == shown) setState(() => _feedShown += _feedPage);
+            });
+          }
+          return _card(feed[c]);
+        }
+        return bottom[c - shown];
+      },
     );
   }
 
@@ -841,8 +1016,17 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
   Widget _recordView(RoomSummary s, RoomStatus status) {
     // 피드와 내 인증을 받기 전에는 0으로 보이지 않게 기다린다.
     if (status != RoomStatus.recruiting && (!_feedLoaded || !_mineLoaded)) {
-      return ListView(children: const [
-        Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator())),
+      final failed = (!_feedLoaded && _feedFailed) || (!_mineLoaded && _mineFailed);
+      return ListView(children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Center(
+            child: failed
+                ? TextButton.icon(
+                    onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('기록을 불러오지 못했어요. 다시 불러오기'))
+                : const CircularProgressIndicator(),
+          ),
+        ),
       ]);
     }
     final now = widget.now();

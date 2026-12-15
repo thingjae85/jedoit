@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -194,7 +195,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       }
       final running = await _missions.runningSessions();
-      if (mounted) {
+      // 오늘의 미션과 진행 중인 미션이 그대로면 다시 그릴 것이 없다.
+      final samePlan = _plan != null && jsonEncode(_plan!.toJson()) == jsonEncode(plan.toJson());
+      final sameRunning = _running.length == running.length && _running.containsAll(running);
+      if (mounted && !(samePlan && sameRunning)) {
         setState(() {
           _plan = plan;
           _running = running;
@@ -474,21 +478,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final ids = await rooms.myRoomIds();
         final joined = await Future.wait(ids.map((id) async {
           final membersF = rooms.members(id);
-          // 방 상태를 알면 오늘 내 인증도 함께 받는다. 못 불러와도 목록은 보여 준다.
-          final known = _joined.where((r) => r.id == id).firstOrNull?.summary.status;
-          Future<List<MyCheckin>> mineOf() async {
+          // 방 상태를 알면 오늘 내 인증도 함께 받는다. 못 받으면 받아 둔 값을 쓰고, 없으면 모른다고 표시한다.
+          final before = _joined.where((r) => r.id == id).firstOrNull;
+          final known = before?.summary.status;
+          Future<(List<MyCheckin>, bool)> mineOf() async {
             try {
-              return await rooms.myCheckins(id);
+              return (await rooms.myCheckins(id), true);
             } catch (_) {
-              return const <MyCheckin>[];
+              return before != null && before.mineLoaded ? (before.mine, true) : (const <MyCheckin>[], false);
             }
           }
 
           var mineF = known != null && known != RoomStatus.recruiting ? mineOf() : null;
           final (summary, members) = await (rooms.summary(id), membersF).wait;
           if (summary.status != RoomStatus.recruiting) mineF ??= mineOf();
-          final mine = summary.status != RoomStatus.recruiting ? await mineF! : const <MyCheckin>[];
-          return JoinedRoom(id, summary, members, mine: mine);
+          final (mine, ok) = summary.status != RoomStatus.recruiting ? await mineF! : (const <MyCheckin>[], true);
+          return JoinedRoom(id, summary, members, mine: mine, mineLoaded: ok);
         }));
         if (mounted) setState(() => _joined = joined);
       } catch (_) {}
@@ -503,6 +508,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     await Future.wait([joinedRooms(), finishedRooms()]);
+    _roomsLoadedAt = DateTime.now();
   }
 
   /// 친구 챌린지를 쓸 준비: 서버 연결 확인과 로그인(또는 게스트 참여).
@@ -586,6 +592,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _loadPrefs() async {
     try {
       final prefs = await _space.load();
+      _prefsLoadedAt = DateTime.now();
       if (mounted) setState(() => _prefs = prefs);
     } catch (_) {}
   }
@@ -876,10 +883,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _selectTab(_recordsTab);
   }
 
+  /// 탭을 오갈 때 다시 받지 않아도 되는 시간.
+  static const _tabFresh = Duration(seconds: 15);
+  DateTime? _roomsLoadedAt;
+  DateTime? _prefsLoadedAt;
+
+  bool _fresh(DateTime? at, DateTime now) => at != null && now.difference(at) < _tabFresh;
+
   void _selectTab(int index) {
     if (index != _recordsTab) _recordsDay = null;
-    if (index == _challengeTab) _loadRoom();
-    if (index == _homeTab) _start();
+    // 탭을 오갈 때는 방금 받은 것이면 다시 묻지 않는다. 방에 다녀오거나 로그인하면 따로 새로 받는다.
+    final now = DateTime.now();
+    if (index == _challengeTab && !_fresh(_roomsLoadedAt, now)) _loadRoom();
+    if (index == _homeTab) {
+      // 기기 기록은 바뀌지 않았으면 다시 풀지 않고 다시 그리지도 않는다.
+      _refreshCount();
+      if (!_fresh(_prefsLoadedAt, now)) _loadPrefs();
+      _ensurePlan();
+    }
     setState(() {
       if (index == _recordsTab) _recordsVersion++;
       _tab = index;

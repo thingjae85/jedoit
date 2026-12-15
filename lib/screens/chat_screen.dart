@@ -25,6 +25,7 @@ class ChatScreen extends StatefulWidget {
     this.members = const [],
     this.poll = const Duration(seconds: 5),
     this.embedded = false,
+    this.active = true,
   });
 
   final ChatService chat;
@@ -42,6 +43,10 @@ class ChatScreen extends StatefulWidget {
 
   /// 방 화면의 채팅 탭 안에 넣을 때: 제목줄 없이 대화와 입력창만 그린다.
   final bool embedded;
+
+  /// 지금 이 대화를 보고 있는지. 방 화면의 다른 탭에 있으면 false라서
+  /// 주기 확인과 실시간 소식에 따른 조회를 쉬고, 다시 true가 되면 그동안 놓친 것을 바로 받는다.
+  final bool active;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -84,8 +89,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _fetch();
     try {
-      _unlisten = widget.chat.listen(widget.roomId, _fetch,
-          onCheckin: _fetchFeed, onReaction: _fetchReactions, onStatus: _onLive);
+      _unlisten = widget.chat.listen(widget.roomId, () => _whenActive(_fetch),
+          onCheckin: () => _whenActive(_fetchFeed),
+          onReaction: () => _whenActive(_fetchReactions),
+          onStatus: _onLive);
     } catch (_) {
       // 실시간 연결이 안 되면 주기 확인만으로 받는다.
     }
@@ -95,11 +102,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _fetchReactions();
   }
 
+  /// 보고 있을 때만 바로 받는다. 안 보고 있으면 표시만 해 두고, 다시 볼 때 한꺼번에 받는다.
+  void _whenActive(Future<void> Function() fetch) {
+    if (_active) {
+      fetch();
+    } else {
+      _missed = true;
+    }
+  }
+
+  bool get _active => mounted && widget.active && isOnScreen(context);
+
+  @override
+  void didUpdateWidget(ChatScreen old) {
+    super.didUpdateWidget(old);
+    if (!old.active && widget.active && _missed) {
+      _missed = false;
+      // 그리기가 끝난 뒤 받는다(이 탭으로 막 넘어오는 중).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fetchAll();
+      });
+    }
+  }
+
   void _onLive(bool live) {
     final reconnected = live && !_live;
     _live = live;
     // 끊겼다가 다시 이어지면 그 사이에 온 것을 바로 받는다.
-    if (reconnected && mounted && _tick > 0) _fetchAll();
+    if (reconnected && _tick > 0) _whenActive(() async => _fetchAll());
   }
 
   void _fetchAll() {
@@ -110,7 +140,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _poll() {
     if (!mounted) return;
-    if (!isOnScreen(context)) {
+    if (!_active) {
       _missed = true;
       return;
     }
@@ -122,7 +152,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_missed && isOnScreen(context)) {
+    if (_missed && _active) {
       _missed = false;
       _fetchAll();
     }
@@ -130,7 +160,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _missed && mounted && isOnScreen(context)) {
+    if (state == AppLifecycleState.resumed && _missed && _active) {
       _missed = false;
       _fetchAll();
     }
