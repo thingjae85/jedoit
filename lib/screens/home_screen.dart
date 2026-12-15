@@ -126,6 +126,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     widget.account?.addListener(_onAccountChanged);
+    _roomsAccount = _accountKey;
     WidgetsBinding.instance.addObserver(this);
     _start();
     _loadRoom();
@@ -378,8 +379,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _loadPrefs();
   }
 
+  /// 마지막으로 방 목록을 받은 계정. 토큰 갱신처럼 계정이 그대로인 알림에는 다시 받지 않는다.
+  Object? _roomsAccount;
+
+  Object? get _accountKey {
+    final a = widget.account;
+    return a == null || !a.signedIn ? null : (a.email, a.isGuest);
+  }
+
   void _onAccountChanged() {
     if (mounted) setState(() {});
+    final key = _accountKey;
+    if (key == _roomsAccount) return;
+    _roomsAccount = key;
     _loadRoom();
   }
 
