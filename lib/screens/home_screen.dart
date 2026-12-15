@@ -1023,7 +1023,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               CoinCounter(coins: _prefs.decor.available(state.coins), textKey: const Key('coins')),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           if (away >= 2) ...[
             _WelcomeBack(daysAway: away, buddy: buddy),
             const SizedBox(height: 12),
@@ -1052,7 +1052,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onTapBuddy: _chooseBuddy,
             onOpenLetter: _openLetter,
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 18),
           _TodayMissions(
             plan: plan != null && plan.isFor(today) ? plan : null,
             missionOf: _missionOf,
@@ -1066,7 +1066,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onRemove: _removeSlot,
             onAdd: () => _addMission(),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 20),
           _WeekStrip(
             today: today,
             byDay: byDay,
@@ -1492,7 +1492,7 @@ class _RoomCard extends StatelessWidget {
           ),
           // 캐릭터 혼잣말: 말풍선 꼬리가 위(방)를 가리킨다.
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
             child: _BuddyBubble(buddy: buddy, line: line, change: change, onTap: onTapBuddy),
           ),
           if (!hiveView && !canDecorate(shownRoom, state.stageOf(shownRoom)))
@@ -1527,7 +1527,7 @@ class _DecorLockHint extends StatelessWidget {
     const soft = Color(0xCCFFFFFF);
     return Padding(
       key: const Key('decorLockHint'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
