@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 import 'package:video_trim/video_trim.dart';
 
 import '../models/room.dart';
@@ -11,6 +12,7 @@ import '../utils/before_after.dart';
 import '../utils/photo.dart';
 import '../utils/video.dart';
 import '../utils/heavy.dart';
+import '../widgets/video_source/video_source.dart';
 import 'align_screen.dart';
 import 'video_trim_screen.dart';
 
@@ -537,20 +539,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
         const SizedBox(height: 12),
         if (_photo != null) _photoPreview(_photo!),
         if (_video != null)
-          Container(
-            height: 120,
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(color: JdColors.togetherTint, borderRadius: BorderRadius.circular(16)),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.videocam, color: JdColors.together),
-                const SizedBox(width: 8),
-                Text('동영상 ${_video!.seconds.toStringAsFixed(1)}초 선택됨',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-              ],
-            ),
+          _VideoPreview(
+            key: ObjectKey(_video!.bytes),
+            video: _video!,
+            label: '동영상 ${_video!.seconds.toStringAsFixed(1)}초 선택됨',
           ),
         if (_video != null && _longVideo != null)
           Padding(
@@ -841,6 +833,116 @@ class _CheckInScreenState extends State<CheckInScreen> {
             child: Text(note, style: const TextStyle(fontSize: 13)),
           ),
       ],
+    );
+  }
+}
+
+/// 고른 동영상을 올리기 전에 소리 없이 반복해서 보여 준다. 소리 포함을 고르면 소리도 낸다.
+/// 재생 준비 전이나 재생할 수 없을 때는 길이만 적힌 칸을 보여 준다.
+class _VideoPreview extends StatefulWidget {
+  const _VideoPreview({super.key, required this.video, required this.label});
+  final CheckinVideo video;
+  final String label;
+
+  @override
+  State<_VideoPreview> createState() => _VideoPreviewState();
+}
+
+class _VideoPreviewState extends State<_VideoPreview> {
+  LocalVideoSource? _source;
+  VideoPlayerController? _controller;
+  bool _ready = false;
+  bool _disposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  Future<void> _open() async {
+    try {
+      final source = await LocalVideoSource.open(widget.video.bytes, widget.video.ext);
+      if (_disposed) {
+        source.release();
+        return;
+      }
+      _source = source;
+      final c = _controller = source.controller();
+      await c.initialize();
+      if (_disposed) return;
+      await c.setLooping(true);
+      await c.setVolume(widget.video.sound ? 1 : 0);
+      await c.play();
+      if (mounted) setState(() => _ready = true);
+    } catch (_) {
+      // 재생하지 못하면 길이만 적힌 칸을 그대로 둔다.
+    }
+  }
+
+  @override
+  void didUpdateWidget(_VideoPreview old) {
+    super.didUpdateWidget(old);
+    if (old.video.sound != widget.video.sound && _ready) {
+      _controller?.setVolume(widget.video.sound ? 1 : 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _controller?.dispose();
+    _source?.release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _controller;
+    if (!_ready || c == null) {
+      return Container(
+        height: 120,
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(color: JdColors.togetherTint, borderRadius: BorderRadius.circular(16)),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.videocam, color: JdColors.together),
+            const SizedBox(width: 8),
+            Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ),
+      );
+    }
+    final size = c.value.size;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          height: 280,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(
+                color: Colors.black,
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox(
+                    width: size.width > 0 ? size.width : 4,
+                    height: size.height > 0 ? size.height : 3,
+                    child: VideoPlayer(c),
+                  ),
+                ),
+              ),
+              Positioned(left: 10, top: 10, child: _Badge(widget.label)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
