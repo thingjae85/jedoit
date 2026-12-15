@@ -2105,6 +2105,9 @@ class _TodayMissionsState extends State<_TodayMissions> {
 
   bool _doneOpen = false;
 
+  /// 미션 편집 중이면 각 미션에 바꾸기·빼기를 보여 준다.
+  bool _editing = false;
+
   Widget _row(DailyPlan plan, int i, PlanSlot slot, Mission m, {VoidCallback? after}) {
     final w = widget;
     final completed = w.done(m.id);
@@ -2127,48 +2130,27 @@ class _TodayMissionsState extends State<_TodayMissions> {
       swatch: m.id == 'today_color' ? w.dayColor.color : null,
       tag: slot.source == SlotSource.recommended ? null : (slot.source == SlotSource.mine ? '내 미션' : '더한 미션'),
       onTap: () => act(() => w.onOpen(m)),
-      trailing: completed
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(left: 4, right: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FilledButton(
-                    key: ValueKey('start-${m.id}'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(56, 32),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
-                      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-                    ),
-                    onPressed: () => act(() => w.onOpen(m)),
-                    child: Text(w.running.contains(m.id) ? '이어하기' : '시작'),
-                  ),
-                  // 바꾸기·빼기는 시작 버튼 아래에 작고 흐리게 둔다.
-                  slot.source == SlotSource.recommended
-                      ? IconButton(
-                          key: ValueKey('swap-${m.id}'),
-                          tooltip: '다른 미션으로 바꾸기',
-                          icon: const Icon(Icons.shuffle_rounded, size: 16),
-                          color: JdColors.faint,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 44, height: 28),
-                          onPressed: () => act(() => w.onSwap(i)),
-                        )
-                      : IconButton(
-                          key: ValueKey('remove-${m.id}'),
-                          tooltip: '오늘 목록에서 빼기',
-                          icon: const Icon(Icons.close, size: 16),
-                          color: JdColors.faint,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 44, height: 28),
-                          onPressed: () => act(() => w.onRemove(i)),
-                        ),
-                ],
-              ),
-            ),
+      // 평소에는 작은 화살표만 두고, 편집 중에만 바꾸기·빼기를 보여 준다. 카드 전체를 누르면 들어간다.
+      trailing: completed || !_editing
+          ? Padding(
+              padding: const EdgeInsets.only(left: 4, right: 8),
+              child: Icon(Icons.chevron_right_rounded, size: 20, color: JdColors.faint),
+            )
+          : slot.source == SlotSource.recommended
+              ? IconButton(
+                  key: ValueKey('swap-${m.id}'),
+                  tooltip: '다른 미션으로 바꾸기',
+                  icon: const Icon(Icons.shuffle_rounded, size: 20),
+                  color: JdColors.woodText,
+                  onPressed: () => act(() => w.onSwap(i)),
+                )
+              : IconButton(
+                  key: ValueKey('remove-${m.id}'),
+                  tooltip: '오늘 목록에서 빼기',
+                  icon: const Icon(Icons.close, size: 18),
+                  color: JdColors.faint,
+                  onPressed: () => act(() => w.onRemove(i)),
+                ),
     );
   }
 
@@ -2318,13 +2300,25 @@ class _TodayMissionsState extends State<_TodayMissions> {
         const SizedBox(height: 4),
         Row(
           children: [
-            if (!plan.full)
-              TextButton.icon(
-                onPressed: widget.onAdd,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('미션 추가하기'),
+            // 좁은 화면에서는 두 버튼이 아래로 줄을 바꾼다.
+            Expanded(
+              child: Wrap(
+                children: [
+                  if (!plan.full)
+                    TextButton.icon(
+                      onPressed: widget.onAdd,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('미션 추가하기'),
+                    ),
+                  TextButton.icon(
+                    key: const Key('editMissions'),
+                    onPressed: () => setState(() => _editing = !_editing),
+                    icon: Icon(_editing ? Icons.check_rounded : Icons.edit_outlined, size: 17),
+                    label: Text(_editing ? '편집 완료' : '미션 편집'),
+                  ),
+                ],
               ),
-            const Spacer(),
+            ),
             if (hidden > 0)
               TextButton(
                 key: const Key('allMissions'),

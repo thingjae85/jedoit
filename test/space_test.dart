@@ -454,9 +454,8 @@ void main() {
     expect(find.byKey(const Key('decorLockHint')), findsOneWidget);
     expect(find.textContaining('꾸미기까지 미션 0/1'), findsOneWidget);
 
-    // 카드 오른쪽 '시작' 버튼으로 미션에 들어간다.
-    final first = _fixed(DateTime.now()).first;
-    await tester.tap(find.byKey(ValueKey('start-${first.id}')));
+    // 카드를 누르면 미션에 들어간다.
+    await tester.tap(find.text(_fixed(DateTime.now()).first.title));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
     await tester.pumpAndSettle();

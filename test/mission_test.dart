@@ -239,6 +239,11 @@ void main() {
       final plan = (await MissionStore().loadPlan())!;
       final firstId = plan.slots.first.missionId;
 
+      // 바꾸기·빼기는 미션 편집 중에만 보인다.
+      expect(find.byKey(ValueKey('swap-$firstId')), findsNothing);
+      await tester.tap(find.byKey(const Key('editMissions')));
+      await tester.pumpAndSettle();
+      expect(find.text('편집 완료'), findsOneWidget);
       await tester.tap(find.byKey(ValueKey('swap-$firstId')));
       await tester.pumpAndSettle();
       final swapped = (await MissionStore().loadPlan())!;
