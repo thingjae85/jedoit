@@ -118,6 +118,7 @@ class SpaceStore {
   static const lettersKey = 'jeoduit.letters';
   static const decorKey = 'jeoduit.decor';
   static const decorGuideKey = 'jeoduit.decor.guide';
+  static const welcomedKey = 'jeoduit.space.welcomed';
 
   /// 저장값이 깨져 있으면 그 항목만 기본값으로 읽는다.
   Future<SpacePrefs> load() async {
@@ -169,6 +170,13 @@ class SpaceStore {
 
   Future<void> setDecorGuideSeen() async {
     await (await SharedPreferences.getInstance()).setBool(decorGuideKey, true);
+  }
+
+  /// 앱을 처음 연 날의 인사를 이미 했는지.
+  Future<bool> welcomed() async => (await SharedPreferences.getInstance()).getBool(welcomedKey) ?? false;
+
+  Future<void> setWelcomed() async {
+    await (await SharedPreferences.getInstance()).setBool(welcomedKey, true);
   }
 
   Future<void> setPinnedRoom(String? id) async {

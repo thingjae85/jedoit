@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:jeoduit/app.dart';
+import 'package:jeoduit/models/buddy.dart';
 import 'package:jeoduit/models/decor.dart';
 import 'package:jeoduit/models/layout.dart';
 import 'package:jeoduit/models/mission.dart';
@@ -407,14 +408,14 @@ void main() {
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
 
-    expect(find.text('방1'), findsOneWidget);
+    expect(find.text('나의 작은 방'), findsOneWidget);
     expect(find.text('하나만 해도 충분해요'), findsOneWidget);
     expect(find.byKey(const Key('challengeTitle')), findsNothing);
 
     await tester.tap(find.text('챌린지'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('challengeTitle')), findsOneWidget);
-    expect(find.text('방1'), findsNothing);
+    expect(find.text('나의 작은 방'), findsNothing);
   });
 
   testWidgets('벌집 보기에서는 안 열린 칸이 닫힌 문으로 보이고, 방을 누르면 그 방이 고정된다', (tester) async {
@@ -438,9 +439,37 @@ void main() {
     // 아래 가운데 칸(침실)을 누른다.
     await tester.tapAt(_bottomCell(tester));
     await tester.pumpAndSettle();
-    expect(find.text('방1'), findsOneWidget);
+    expect(find.text('나의 작은 방'), findsOneWidget);
     expect(find.byTooltip('고정 풀기'), findsOneWidget);
     expect((await SpaceStore().load()).pinnedRoom, 'bedroom');
+  });
+
+  testWidgets('처음 열면 인사하고, 꾸미기가 잠긴 동안 진행도를 보여 주며, 첫 미션을 마치면 안내가 사라진다', (tester) async {
+    _useTallScreen(tester);
+    final repo = LocalRecordRepository();
+    await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('어서 와!'), findsOneWidget);
+    expect(find.byKey(const Key('decorLockHint')), findsOneWidget);
+    expect(find.textContaining('꾸미기까지 미션 0/1'), findsOneWidget);
+
+    // 카드를 누르면 미션에 들어간다.
+    await tester.tap(find.text(_fixed(DateTime.now()).first.title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resultDone')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(buddyFirstMissionLine), findsOneWidget);
+    expect(find.byKey(const Key('decorLockHint')), findsNothing);
+
+    // 다음에 열면 첫인사 대신 평소 말을 한다.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(JeoduitApp(key: const ValueKey('again'), repository: LocalRecordRepository(), missionsFor: _fixed));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('어서 와!'), findsNothing);
   });
 
   testWidgets('며칠 쉬다 오면 반겨 주고 채운 방은 그대로다', (tester) async {
@@ -482,7 +511,7 @@ void main() {
     await tester.tap(find.text('앨범'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('사진 빼기'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('resultDone')));
     await tester.pumpAndSettle();
@@ -504,12 +533,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('오늘의 발견'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
     await tester.pumpAndSettle();
     expect(find.text('사진을 찍거나 한 줄을 남겨 주세요'), findsOneWidget);
     expect(await repo.loadAll(), isEmpty);
     await tester.enterText(find.byType(TextField), '창가의 초록 화분');
-    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
     await tester.pumpAndSettle();
     expect((await repo.loadAll()).single.memo, '창가의 초록 화분');
   });
@@ -520,7 +549,7 @@ void main() {
     await tester.pumpWidget(JeoduitApp(repository: repo, missionsFor: _fixed));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.textContaining('미션 더하기'));
+    await tester.tap(find.textContaining('미션 추가하기'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pickerTab-내 미션')));
     await tester.pumpAndSettle();
@@ -541,7 +570,7 @@ void main() {
 
     await tester.tap(find.text('영양제 먹기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('resultDone')));
     await tester.pumpAndSettle();
@@ -608,15 +637,15 @@ void main() {
     }
   });
 
-  test('방 이름: 처음엔 방1·방2, 바꾸면 저장되고 비우면 처음 이름으로', () {
+  test('방 이름: 처음엔 나의 작은 방·방2, 바꾸면 저장되고 비우면 처음 이름으로', () {
     var d = const DecorData();
-    expect(d.roomName('bedroom'), '방1');
+    expect(d.roomName('bedroom'), '나의 작은 방');
     expect(d.roomName('study'), '방2');
     d = d.rename('bedroom', '  내 작업실  ');
     expect(d.roomName('bedroom'), '내 작업실');
     expect(DecorData.fromJson(d.toJson()).roomName('bedroom'), '내 작업실');
     expect(d.rename('bedroom', '열한글자가넘는아주긴이름').roomName('bedroom').length, roomNameMax);
-    expect(d.rename('bedroom', '   ').roomName('bedroom'), '방1');
+    expect(d.rename('bedroom', '   ').roomName('bedroom'), '나의 작은 방');
     expect(subjectParticle('방1'), '이');
     expect(subjectParticle('방2'), '가');
     expect(objectParticle('크림 벽지'), '를');
@@ -627,7 +656,7 @@ void main() {
     _useTallScreen(tester);
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
-    expect(find.text('방1'), findsOneWidget);
+    expect(find.text('나의 작은 방'), findsOneWidget);
     await tester.tap(find.byType(RoomNameButton));
     await tester.pumpAndSettle();
     expect(find.text('방 이름 바꾸기'), findsOneWidget);
@@ -722,7 +751,7 @@ void main() {
     // 첫 미션 → 상자를 치우고 꾸미기가 열린다.
     await tester.tap(find.text('물 한 잔 마시기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('resultDone')));
     await tester.pumpAndSettle();

@@ -574,7 +574,7 @@ class _SeaTankState extends State<SeaTank> with SingleTickerProviderStateMixin, 
       ),
     );
     if (widget.decorative) return ExcludeSemantics(child: tank);
-    return Semantics(label: '함께 진행도 ${widget.label}', child: tank);
+    return Semantics(label: '우리의 진행도 ${widget.label}', child: tank);
   }
 }
 

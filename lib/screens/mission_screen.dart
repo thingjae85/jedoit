@@ -541,7 +541,7 @@ class _MissionScreenState extends State<MissionScreen> {
                   ProofType.photo => '사진은 해낸 걸 검사하는 게 아니라 오늘의 기록으로 남아요.',
                   ProofType.journal => '나만 보는 기록이에요. 날짜별로 다시 볼 수 있어요.',
                   ProofType.letter => '편지를 쓰면 바로 완료예요. 여는 건 도착한 날에.',
-                  _ => '안 남겨도 완료돼요.',
+                  _ => '기록 없이도 완료할 수 있어요.',
                 },
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: JdColors.faint),
@@ -552,8 +552,8 @@ class _MissionScreenState extends State<MissionScreen> {
 
   String get _doneLabel => switch (proof) {
         ProofType.letter => '봉인하고 보내기',
-        ProofType.timer || ProofType.walk => (_session != null ? '끝내기' : '했어요'),
-        _ => '했어요',
+        ProofType.timer || ProofType.walk => (_session != null ? '끝내기' : '미션 완료'),
+        _ => '미션 완료',
       };
 
   Widget _header() {
@@ -631,7 +631,7 @@ class _MissionScreenState extends State<MissionScreen> {
         decoration: InputDecoration(labelText: label ?? '메모 (선택)', hintText: hint ?? '어땠는지 한 줄 남겨 보세요'),
       );
 
-  List<Widget> _optionalPhoto({String title = '남기고 싶으면 (선택)'}) => [
+  List<Widget> _optionalPhoto({String title = '오늘의 순간 남기기 (선택)'}) => [
         Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
         Text('사진과 메모는 나만 봐요. 사진은 방 벽 액자에 걸려요.', style: TextStyle(fontSize: 12, color: JdColors.subtle)),
@@ -866,7 +866,7 @@ class _MissionScreenState extends State<MissionScreen> {
           ),
         ),
       const SizedBox(height: 18),
-      ..._optionalPhoto(title: m.id == 'new_route' ? '처음 본 풍경 (선택)' : '남기고 싶으면 (선택)'),
+      ..._optionalPhoto(title: m.id == 'new_route' ? '처음 본 풍경 (선택)' : '오늘의 순간 남기기 (선택)'),
       _memoField(hint: m.id == 'new_route' ? '어떤 길이었는지' : '걸으며 본 것, 느낀 것'),
     ];
   }

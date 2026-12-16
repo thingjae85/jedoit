@@ -154,10 +154,10 @@ void main() {
       expect(find.text(m.title), findsOneWidget);
     }
     expect(find.text('하나만 해도 충분해요'), findsOneWidget);
-    expect(find.text('방1'), findsOneWidget);
+    expect(find.text('나의 작은 방'), findsOneWidget);
     expect(find.text('0/3'), findsOneWidget);
 
-    await tester.tap(find.text('마이'));
+    await tester.tap(find.text('내 정보'));
     await tester.pumpAndSettle();
     expect(find.textContaining('이 기기·브라우저에만 저장'), findsOneWidget);
   });
@@ -173,7 +173,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 사진 없이도 바로 완료할 수 있다.
-    final doneFinder = find.widgetWithText(FilledButton, '했어요');
+    final doneFinder = find.widgetWithText(FilledButton, '미션 완료');
     expect(tester.widget<FilledButton>(doneFinder).onPressed, isNotNull);
     expect(find.text('하기 전'), findsOneWidget);
     expect(find.text('한 뒤'), findsOneWidget);
@@ -342,11 +342,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '아침에 실천');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '했어요'));
+    await tester.tap(find.widgetWithText(FilledButton, '미션 완료'));
     await tester.pumpAndSettle();
     expect(find.text('저장하지 못했어요. 잠시 후 다시 시도해 주세요'), findsOneWidget);
     expect(find.text('아침에 실천'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '했어요')).onPressed, isNotNull);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '미션 완료')).onPressed, isNotNull);
   });
   testWidgets('바다 상어 테마는 잠겨 있어 누르면 개발 중이라고 알리고, 전에 골라 두었어도 기본 스킨으로 연다', (tester) async {
     _useTallScreen(tester);
@@ -355,7 +355,7 @@ void main() {
 
     await tester.pumpWidget(JeoduitApp(repository: LocalRecordRepository(), missionsFor: _fixed));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('마이'));
+    await tester.tap(find.text('내 정보'));
     await tester.pumpAndSettle();
     expect(find.text('테마'), findsOneWidget);
     expect(find.byKey(const Key('skinLocked')), findsOneWidget);

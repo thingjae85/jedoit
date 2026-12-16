@@ -28,7 +28,7 @@ enum MissionCategory {
 /// 미션을 어떻게 해내고 무엇을 남기는지.
 enum ProofType {
   /// 버튼 하나로 끝. 사진·메모는 남기고 싶을 때만.
-  quick('바로 완료', Icons.check_circle_outline_rounded),
+  quick('체크형 미션', Icons.check_circle_outline_rounded),
 
   /// 시작·멈춤·이어하기·끝내기. 실제로 한 시간을 남긴다.
   timer('타이머', Icons.timer_outlined),

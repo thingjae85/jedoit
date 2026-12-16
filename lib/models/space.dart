@@ -17,7 +17,7 @@ class SpaceRoomDef {
 }
 
 const List<SpaceRoomDef> kSpaceRooms = [
-  SpaceRoomDef(id: 'bedroom', name: '방1', lines: [
+  SpaceRoomDef(id: 'bedroom', name: '나의 작은 방', lines: [
     '',
     '상자를 치웠어요. 이제 방을 꾸밀 수 있어요',
     '침대와 협탁이 들어왔어요',

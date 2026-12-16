@@ -104,6 +104,21 @@ class _NoRooms implements RoomService {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
+/// 참여 중인 방 목록을 몇 번 물었는지 센다.
+class _CountingRooms implements RoomService {
+  int idCalls = 0;
+  @override
+  Future<List<String>> myRoomIds() async {
+    idCalls++;
+    return [];
+  }
+
+  @override
+  Future<List<String>> finishedRoomIds() async => [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
 /// 두 방에 동시에 참여 중인 서버.
 class _TwoRooms implements RoomService {
   /// room-a: 모집 중, room-b: 진행 중(오늘 아직), room-c: 진행 중(오늘 인증함)
@@ -193,7 +208,7 @@ void main() {
 
     await tester.tap(find.text('물 한 잔 마시기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('했어요'));
+    await tester.tap(find.text('미션 완료'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('resultDone'))); // 완료 결과 화면
     await tester.pumpAndSettle();
@@ -204,7 +219,7 @@ void main() {
     expect(drafts.pendingDrafts(), hasLength(1));
     expect(account.uploaded, isEmpty);
 
-    await tester.tap(find.text('마이'));
+    await tester.tap(find.text('내 정보'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Google로 로그인'));
     await tester.pumpAndSettle();
@@ -222,7 +237,7 @@ void main() {
     await account.signInWithGoogle();
     await tester.pumpWidget(JeoduitApp(account: account));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('마이'));
+    await tester.tap(find.text('내 정보'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('계정'));
@@ -366,5 +381,25 @@ void main() {
     await tester.tap(find.byKey(const Key('joinByCode')));
     await tester.pumpAndSettle();
     expect(find.text('초대 코드로 참가해요'), findsOneWidget);
+  });
+
+  testWidgets('계정이 그대로인 알림(토큰 갱신 등)에는 방 목록을 다시 받지 않고, 계정이 바뀌면 다시 받는다', (tester) async {
+    final drafts = DraftStore(storage: SessionStorage());
+    final account = _FakeAccount(drafts);
+    final rooms = _CountingRooms();
+    await account.signInWithGoogle();
+    await tester.pumpWidget(JeoduitApp(account: account, rooms: rooms, drafts: drafts));
+    await tester.pumpAndSettle();
+    expect(rooms.idCalls, 1);
+
+    account.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(rooms.idCalls, 1);
+
+    await account.signOut();
+    await tester.pumpAndSettle();
+    await account.signInAsGuest();
+    await tester.pumpAndSettle();
+    expect(rooms.idCalls, 2);
   });
 }

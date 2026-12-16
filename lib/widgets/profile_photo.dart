@@ -187,7 +187,7 @@ Future<void> showRoomPhotoSheet(BuildContext context, {required String roomId, r
                   ),
                 ],
                 const SizedBox(height: 8),
-                Text('기본 프로필 사진은 마이 탭에서 바꿀 수 있어요.',
+                Text('기본 프로필 사진은 내 정보 탭에서 바꿀 수 있어요.',
                     textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: JdColors.faint)),
               ],
             ),

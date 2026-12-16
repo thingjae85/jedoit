@@ -519,7 +519,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('inviteQr')), findsOneWidget);
     expect(find.text('ABCD2345'), findsOneWidget);
-    final start = find.widgetWithText(FilledButton, '혼자 시작 확정');
+    final start = find.widgetWithText(FilledButton, '혼자 시작하기');
     expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
   });
 
@@ -735,12 +735,12 @@ void main() {
       videoPicker: () async => PickedFile(clip, 'clip.mp4'),
     )));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('동영상 (5초 미만)'));
+    await tester.tap(find.text('동영상'));
     await tester.pumpAndSettle();
     expect(find.textContaining('5초 미만 동영상만'), findsOneWidget);
 
     clip = _fakeMp4(3);
-    await tester.tap(find.text('동영상 (5초 미만)'));
+    await tester.tap(find.text('동영상'));
     await tester.pumpAndSettle();
     expect(find.text('동영상 3.0초 선택됨'), findsOneWidget);
     await tester.tap(find.text('소리 포함'));
@@ -787,13 +787,13 @@ void main() {
     await tester.pumpWidget(_wrap(CheckInScreen(rooms: _FakeRooms(), roomId: 'room-1', showCamera: true, captureOnly: true)));
     await tester.pumpAndSettle();
     expect(find.text('사진 찍기'), findsOneWidget);
-    expect(find.text('동영상 (5초 미만)'), findsNothing);
+    expect(find.text('동영상'), findsNothing);
     expect(find.textContaining('바로 찍은 사진·영상만'), findsOneWidget);
 
     await tester.pumpWidget(_wrap(CheckInScreen(
         key: const ValueKey('pc'), rooms: _FakeRooms(), roomId: 'room-1', showCamera: false, captureOnly: true)));
     await tester.pumpAndSettle();
-    expect(find.text('동영상 (5초 미만)'), findsOneWidget);
+    expect(find.text('동영상'), findsOneWidget);
   });
 
   testWidgets('세부 설정을 펼쳐 "바로 찍은 사진만 받기"를 켤 수 있고, 요약에도 보인다', (tester) async {
@@ -893,7 +893,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('사진 찍기'), findsNothing);
     expect(find.text('영상 찍기'), findsNothing);
-    expect(find.text('동영상 (5초 미만)'), findsOneWidget);
+    expect(find.text('동영상'), findsOneWidget);
   });
 
   testWidgets('전후 인증: 전 사진을 올리고, 후 사진을 같은 구도로 맞춰 변화량과 함께 인증한다', (tester) async {
@@ -913,7 +913,7 @@ void main() {
 
     await tester.tap(find.text('전 사진 고르기'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, '전 한 줄 (선택)'), '폭탄 맞은 책상');
+    await tester.enterText(find.widgetWithText(TextField, '시작 전 메모 (선택)'), '폭탄 맞은 책상');
     await tester.tap(find.widgetWithText(FilledButton, '전 사진 올리기'));
     await tester.pumpAndSettle();
     expect(rooms.savedBefore, isNotNull);
@@ -929,7 +929,7 @@ void main() {
     expect(find.text('정리 후 사진'), findsOneWidget);
     expect(find.text('변화 100% · 달라진 게 잘 보여요'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextField, '후 한 줄 (선택)'), '이제 공부 가능');
+    await tester.enterText(find.widgetWithText(TextField, '완료 후 메모 (선택)'), '이제 공부 가능');
     await tester.ensureVisible(find.text('오늘 5분 정리를 실제로 했어요'));
     await tester.tap(find.text('오늘 5분 정리를 실제로 했어요'));
     await tester.pump();
@@ -1051,7 +1051,7 @@ void main() {
     await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => _now, autoRefresh: null)));
     await tester.pumpAndSettle();
     expect(find.text('영희님이 같이 했어요로 나를 불렀어요'), findsOneWidget);
-    await tester.tap(find.text('같이 했어요 수락'));
+    await tester.tap(find.text('함께한 활동 인증하기'));
     await tester.pumpAndSettle();
     expect(rooms.answers, ['영희:true']);
     expect(find.text('영희님이 같이 했어요로 나를 불렀어요'), findsNothing);
@@ -1521,7 +1521,7 @@ void main() {
     await tester.pumpWidget(_wrap(RoomScreen(rooms: rooms, roomId: 'room-1', now: () => evening, autoRefresh: null)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('이 인원으로 시작 확정'));
+    await tester.tap(find.text('함께 시작하기'));
     await tester.pumpAndSettle();
     expect(find.textContaining('내일부터를 추천해요'), findsOneWidget);
     await tester.tap(find.byKey(const Key('startTomorrow')));
@@ -1530,7 +1530,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('확정했어요! 내일 0시에 시작해요'), findsOneWidget);
 
-    await tester.tap(find.text('이 인원으로 시작 확정'));
+    await tester.tap(find.text('함께 시작하기'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('startToday')));
     await tester.pumpAndSettle();
